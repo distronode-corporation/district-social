@@ -42,7 +42,7 @@
     "check": "npm run lint && npm run typecheck && npm run build && npm test"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.11.0",
+    "@anthropic-ai/sdk": "1.12.0",
     "google-auth-library": "11.3.4",
     "tlds": "1.261.0",
     "undici": "7.30.2",
