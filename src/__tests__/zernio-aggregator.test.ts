@@ -1201,7 +1201,7 @@ describe("analyticsChannel", () => {
       likes: 10,
       comments: 3,
     });
-    expect(zernioAggregator.followerStats).toBeUndefined();
+    expect(zernioAggregator.followerStats?.bind(zernioAggregator)).toBeUndefined();
   });
 
   it("ignores a failed leg, so an unpublished attempt cannot inflate the totals", async () => {
