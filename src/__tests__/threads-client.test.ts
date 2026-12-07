@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { isUnknownOutcome } from "../retry.js";
 import { createHmac } from "node:crypto";
 
 /**
@@ -124,6 +125,15 @@ describe("request plumbing (via createContainer)", () => {
     expect(err).toBeInstanceOf(ThreadsError);
     expect(err.status).toBe(502);
     expect(err.retryable).toBe(true);
+  });
+
+  it("makes a non-JSON 2xx an unknown outcome, never a refusal carrying the 200", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<html>ok</html>", { status: 200 }));
+    const err = await createContainer({ mediaType: "TEXT", text: "x" }).catch((e) => e);
+    // ⛔ A 2xx that is not JSON was PERFORMED: on a create the post may be live, so it is an
+    // unknown outcome (status 0), never a refusal the ring re-sends (round 9 item 1).
+    expect(err.status).toBe(0);
+    expect(isUnknownOutcome(err)).toBe(true);
   });
 });
 

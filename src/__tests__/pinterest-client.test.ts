@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { isUnknownOutcome } from "../retry.js";
+import { ResponseShapeError } from "../http/shape.js";
 
 /**
  * Coverage for the new pinterest.ts vendor client (pinterest-transport.ts's
@@ -80,6 +82,25 @@ describe("pinterest client", () => {
   });
 
   describe("createPin", () => {
+    /**
+     * ⛔ AN ACCEPTED CREATE WITH AN EMPTY BODY IS AN UNKNOWN OUTCOME, NEVER A
+     * REFUSAL. request() answers `undefined` for a 2xx with no body, and toPin
+     * read `.id` off it: a TypeError, which retry.ts reads as a refusal, so the
+     * leg went back to pending and the ring pinned it again.
+     */
+    it("⛔ an empty-body 2xx is status 0 (the pin may be live), never a TypeError", async () => {
+      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(emptyResponse(201));
+
+      const err = await createPin({ boardId: "board-1", images: [{ contentType: "image/png", data: "YmFzZTY0" }] }).catch(
+        (e: unknown) => e,
+      );
+
+      // The response reader refuses the missing body: a ResponseShapeError, which
+      // retry.ts counts as an unknown outcome (see src/http/shape.ts).
+      expect(err).toBeInstanceOf(ResponseShapeError);
+      expect(isUnknownOutcome(err)).toBe(true);
+    });
+
     it("creates a single-image pin and returns its id", async () => {
       (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
         jsonResponse(201, { id: "pin-1", link: null, title: "A pin", board_id: "board-1" }),

@@ -556,7 +556,7 @@ describe("profiles", () => {
     const { createProgram } = await import("../cli.js");
     expect(createProgram(DEPS).commands.map((c) => c.name())).not.toContain("profiles");
     expect(createProgram().commands.map((c) => c.name())).toEqual(
-      expect.arrayContaining(["new", "list", "show", "qa", "publish", "preflight", "unschedule", "accounts", "evidence"]),
+      expect.arrayContaining(["new", "list", "show", "qa", "publish", "preflight", "unschedule", "delete", "accounts", "evidence"]),
     );
   });
 });

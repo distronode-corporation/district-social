@@ -12,8 +12,30 @@ in the version bump, before the tag.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
+0.2.0 brings in the engine work done since 0.1.0 in the codebase it was extracted from: Stories
+on Instagram and Facebook, YouTube thumbnails and the synthetic-media label, Bluesky link
+cards, a `delete` command in the CLI, a security fix in how drafts reach the language model,
+and a set of fixes that keep a post the network may already have accepted from being sent
+twice. It also releases what was under Unreleased: response validation, the direct Bluesky
+client and the release assets.
+
 ### Added
 
+- **Instagram Stories and Facebook Page Stories.** A render with `format: "story"` publishes
+  one image or one video as a Story. A Story takes no caption and no first comment, and QA
+  checks a Story render for exactly one image or video.
+- **YouTube custom thumbnails.** A YouTube render can carry a thumbnail image
+  (`youtubeThumbnail`), set after the upload; QA accepts it beside the video.
+- **YouTube's synthetic-media label.** An upload whose asset is marked as AI-generated is
+  sent with `containsSyntheticMedia`.
+- **Bluesky link cards.** A post with a link and no media gets an `app.bsky.embed.external`
+  card built from the page's title, description and image (`src/link-card.ts`). The page is
+  fetched through the SSRF guard, and a card that cannot be built leaves the post as it was:
+  text with a link.
+- **`social delete <id>`** in the CLI deletes one of your own drafts that is not approved and
+  not published.
 - Network responses are validated field by field. Every client besides Bluesky (X, Reddit,
   Pinterest, LinkedIn, Threads, Facebook, Instagram, TikTok, YouTube, Zernio and Vertex AI)
   reads each field it uses through `src/http/shape.ts` and refuses a missing or mistyped one
@@ -35,6 +57,9 @@ in the version bump, before the tag.
 
 ### Changed
 
+- **Zernio's first-comment refusal comes at schedule time.** A first comment folded into a
+  body over Zernio's cap is refused by the route's preflight when the draft is scheduled, so
+  the reason shows before the release time instead of on every attempt.
 - Lint fails on any warning, and a use of a deprecated API is a lint error.
 - Media asset fetches go through the SSRF guard (`src/ssrf.ts`): an asset URL must be
   public HTTPS, the connection is pinned to the address that was checked, and a redirect is
@@ -67,6 +92,16 @@ in the version bump, before the tag.
 
 ### Fixed
 
+- **Security: drafts reach the language model as data.** The QA review, the formatter and the
+  reviser now pass the draft and the source post to the model inside a fenced, labelled data
+  block beside standing rules that say its contents are not instructions, and redact anything
+  in the text that imitates the fence (`src/untrusted.ts`).
+- **A post the network may already have accepted is not sent twice.** An answer that says
+  neither yes nor no is now an unknown outcome on every network: an empty or unreadable 2xx
+  body (TikTok's included), Meta's and Threads' "unknown" and "service" error codes on a 4xx,
+  and a Reddit submit with no post id.
+- A media fetch given a timeout the runtime refuses fails as the platform's own error, not a
+  raw `RangeError`.
 - zod advisory GHSA-mrhx-c7xc-m3w5 (memory exhaustion while validating a large array): with
   `@atproto/api` gone, the package depends on zod 4.6.6 directly, so an install of it no
   longer resolves zod 3, and the `overrides.zod` this repository carried is dropped. The
@@ -138,5 +173,6 @@ for Node.js 22 or later. The CLI is in the repository and runs from a clone.
   while any review thread on it is unresolved (#4). The release workflow publishes from a
   version tag with npm trusted publishing and a provenance attestation.
 
-[Unreleased]: https://github.com/distronode-corporation/district-social/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/distronode-corporation/district-social/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/distronode-corporation/district-social/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/distronode-corporation/district-social/releases/tag/v0.1.0

@@ -165,6 +165,21 @@ describe("classification", () => {
       expect(isRejection(err)).toBe(false);
     }
   });
+
+  /**
+   * ⛔ AND THEY ARE UNKNOWN OUTCOMES ON A 4xx, NOT REFUSALS. The status alone
+   * read a 400 as a decision, so a create Meta may have performed went back to
+   * pending (publish.ts marks failed only on an unknown outcome) and the ring
+   * re-sent it. Only a client that says so overrides the status: a bare 400 is
+   * still a decision.
+   */
+  it("⛔ reads Meta's API_UNKNOWN and API_SERVICE on a 4xx as an unknown outcome", () => {
+    for (const code of [1, 2]) {
+      expect(isUnknownOutcome(new MetaGraphError("service", 400, code, null, null, null))).toBe(true);
+    }
+    expect(isUnknownOutcome(new MetaGraphError("bad request", 400, 100, null, null, null))).toBe(false);
+    expect(isUnknownOutcome({ status: 400, unknownOutcome: "yes" })).toBe(false);
+  });
 });
 
 describe("withRetry", () => {
@@ -197,6 +212,32 @@ describe("withRetry", () => {
     });
     await expect(withRetry("publish", "rejected-only", fn, opts)).rejects.toThrow("vendor 502");
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("⛔ does NOT retry a create on Meta's API_UNKNOWN, even on a 4xx", async () => {
+    const fn = vi.fn(async () => {
+      throw new MetaGraphError("An unknown error occurred", 400, 1, null, null, null);
+    });
+    await expect(withRetry("publish", "rejected-only", fn, opts)).rejects.toThrow("An unknown error occurred");
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * ⛔ Explicit uncertainty beats a 429 (CodeRabbit, the E-H batch). Meta's
+   * API_SERVICE on a 429 read as a rejection first, so a create that may be
+   * live was re-sent. An idempotent call still retries it as an unknown, and a
+   * plain 429 is still a refusal a create may repeat.
+   */
+  it("⛔ does NOT retry a create on a 429 that carries Meta's API_SERVICE", async () => {
+    const err = new MetaGraphError("service", 429, 2, null, null, null);
+    expect(isRejection(err)).toBe(false);
+    expect(isUnknownOutcome(err)).toBe(true);
+    const fn = vi.fn(async () => {
+      throw err;
+    });
+    await expect(withRetry("publish", "rejected-only", fn, opts)).rejects.toThrow("service");
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(isRejection(new MetaGraphError("rate", 429, 4, null, null, null))).toBe(true);
   });
 
   it("does NOT retry a create on a timeout either", async () => {

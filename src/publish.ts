@@ -239,15 +239,20 @@ function readSubredditRules(subreddit: string, raw: Record<string, unknown>): Su
   if (raw.allowSelf !== false) allow.push("self");
   if (raw.allowLink !== false) allow.push("link");
   // ⛔ "media" IS NEVER ALLOWED, and that is about this transport, not the
-  // subreddit. reddit-transport.ts refuses all media publishing outright, and
-  // reddit.ts deliberately does not read `allow_images` because that field
-  // could not be confirmed on any official page. So an image on a Reddit render
-  // is dropped at publish time no matter what the subreddit permits.
+  // subreddit. reddit-transport.ts sends at most ONE image, and only for a
+  // render with no copy (an image post has no body) with
+  // SOCIALMETA_REDDIT_MEDIA_UPLOAD=1, through an upload endpoint Reddit does
+  // not document, falling back to a self post when it fails. It never sends
+  // video, and reddit.ts deliberately does not read `allow_images` because that
+  // field could not be confirmed on any official page. So an image on a Reddit
+  // render with copy, which is nearly every render, is dropped at publish time
+  // no matter what the subreddit permits, and with the flag off every one is.
   //
   // Saying so here is what makes QA warn about it (`subreddit-no-media`) before
   // the post goes out, rather than the operator finding a text-only post where
   // they attached a card. Claiming media is allowed would silence that warning
-  // for every subreddit.
+  // for every subreddit; in the one opt-in case that can carry an image, the
+  // warning stands for an upload that may still fall back.
   const flairs = Array.isArray(raw.flairs)
     ? (raw.flairs as Array<{ id?: unknown; name?: unknown }>)
         .filter((f) => f && typeof f.id === "string" && typeof f.name === "string")
@@ -561,8 +566,11 @@ const SENDS_REPLIES: ReadonlySet<Platform> = new Set<Platform>(["twitter", "blue
  * transport sends them: the root, then each reply, then the first comment.
  * Pinned against each transport by sent-contents.test.ts.
  *
- * A Zernio-routed leg sends no first comment and threads only X, so for those
- * legs this is a superset, and QA errs strict rather than blind.
+ * A Zernio-routed leg threads only X, so its replies elsewhere are a superset
+ * here, and QA errs strict rather than blind. Its first comment is not dropped:
+ * Zernio has no first-comment field, so it rides in the body, and the folded
+ * body's cap is the route's own preflight (zernio-aggregator.ts bodyFor), not a
+ * value measured here.
  */
 export function sentValues(r: PlatformRender): SentValue[] {
   const out: SentValue[] = [{ kind: "content", text: r.content }];
@@ -783,6 +791,9 @@ async function publishLeg(
     // Pinterest board or a subreddit that will not take this post must fail
     // here, where nothing has gone out yet, rather than as a vendor error.
     assertPublishable(r, draft, r.platform === "reddit" ? redditRules : null);
+    // And what only this ROUTE refuses (Zernio's folded first comment over its
+    // cap), still before anything is dispatched.
+    transport.preflight?.(r);
     // ⚠️ A plain boolean write on a SHARED object, from several legs at once.
     // That is safe on purpose and not an oversight: it is monotonic (nothing
     // ever sets it back to false) and JavaScript gives each leg the event loop
@@ -1017,11 +1028,17 @@ async function runPublish(
      * preflight refuses must not stop the others being scheduled, exactly as on
      * the `now` path. The leg stays `pending` and the reason lands in
      * lastError, so a draft fixed before its release time still goes out.
+     *
+     * ⛔ THE ROUTE'S OWN REFUSAL TOO (`preflight`, round 9 item 15): Zernio's
+     * folded first comment over its cap was refused only inside publishNow, so
+     * a scheduled draft said nothing until the ring tried the leg, then the
+     * same refusal again on every tick. A leg with no route has nothing to ask.
      */
     sendable.forEach((r, i) => {
       try {
         assertLegVideo(r, draft);
         assertPublishable(r, draft, r.platform === "reddit" ? redditRules : null);
+        routes[i]?.transport.preflight?.(r);
       } catch (err) {
         outcomes[i]!.error = `${r.platform}: ${getErrorMessage(err)}`;
       }

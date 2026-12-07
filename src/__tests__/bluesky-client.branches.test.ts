@@ -444,6 +444,7 @@ describe("the response byte cap", () => {
 
       expect(err).toBeInstanceOf(BlueskyError);
       expect(err.status).toBe(0);
+      expect(isUnknownOutcome(err)).toBe(true);
       expect(err.body).toContain("exceeds the fetch byte cap");
       expect(err.message).toContain("com.atproto.repo.createRecord#app.bsky.feed.post");
     } finally {

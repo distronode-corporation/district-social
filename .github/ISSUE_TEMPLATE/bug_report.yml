@@ -16,7 +16,7 @@ body:
     attributes:
       label: Version
       description: The district-social version from npm, or the commit if you run from a clone.
-      placeholder: 0.1.0
+      placeholder: 0.2.0
     validations:
       required: true
   - type: input

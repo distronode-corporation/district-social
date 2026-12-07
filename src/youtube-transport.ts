@@ -30,6 +30,7 @@ import {
   getVideos,
   insertVideo,
   isYouTubeNotFound,
+  setThumbnail,
   YOUTUBE_DESCRIPTION_MAX_BYTES,
   youtubeDescription,
   youtubeSafeText,
@@ -47,6 +48,8 @@ import type {
 import type { PlatformRender } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
 import { fetchMediaBytes } from "./media-fetch.js";
+import { isAiGeneratedAsset } from "./instagram-transport.js";
+import type { MediaAsset } from "./types.js";
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -273,9 +276,43 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
     privacyStatus: def.youtubeVisibility,
     videoBytes,
     mimeType: video.mimeType,
+    // The disclosure Instagram's is_ai_generated reads: a Veo clip carries it.
+    containsSyntheticMedia: isAiGeneratedAsset(video),
   });
 
-  return { ref: created.id, url: postUrl(created.id) };
+  const warning = render.youtubeThumbnail ? await applyThumbnail(created.id, media) : undefined;
+  return { ref: created.id, url: postUrl(created.id), ...(warning ? { warnings: [warning] } : {}) };
+}
+
+/** thumbnails.set's own cap: "Maximum file size: 2MB". */
+const THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024;
+const THUMBNAIL_TYPES = new Set(["image/jpeg", "image/png"]);
+
+/**
+ * Set the render's first JPEG or PNG image as the uploaded video's custom
+ * thumbnail, and answer a warning (never a throw) when it could not be set.
+ *
+ * ⛔ NOTHING THROWS OUT OF HERE: the video is already live. A throw would make
+ * the publish ring send publishNow again and upload the video twice, and an
+ * unverified channel (thumbnails.set answers 403) is a state the vendor really
+ * produces, so the post goes out with YouTube's auto-picked frame instead.
+ */
+async function applyThumbnail(videoId: string, media: MediaAsset[]): Promise<string | undefined> {
+  const image = media.find((m) => m.type === "image" && THUMBNAIL_TYPES.has(m.mimeType) && m.url);
+  let reason: string;
+  if (!image?.url) {
+    reason = "the render carries no JPEG or PNG image with a URL";
+  } else {
+    try {
+      const bytes = await fetchMediaBytes("youtube", image.url, { maxBytes: THUMBNAIL_MAX_BYTES });
+      await setThumbnail(videoId, bytes, image.mimeType);
+      return undefined;
+    } catch (err) {
+      reason = getErrorMessage(err);
+    }
+  }
+  console.warn(`[youtube] custom thumbnail not set on published video ${videoId}, leaving YouTube's default: ${reason}`);
+  return `custom thumbnail not set, the video is live with YouTube's default frame: ${reason}`;
 }
 
 /**

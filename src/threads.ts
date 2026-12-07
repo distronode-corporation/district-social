@@ -164,6 +164,15 @@ export class ThreadsError extends Error {
     return this.code !== null && RATE_LIMIT_CODES.includes(this.code);
   }
 
+  /**
+   * Same reasoning and code list as `MetaGraphError.unknownOutcome`: API_UNKNOWN
+   * (1) or API_SERVICE (2) on any status means the call may have landed, so a
+   * create is never re-sent on it. Same caveat as `retryable` above.
+   */
+  get unknownOutcome(): boolean {
+    return this.code !== null && TRANSIENT_CODES.includes(this.code);
+  }
+
   /** Same reasoning and code list as `MetaGraphError.needsReauth` — see the caveat above. */
   get needsReauth(): boolean {
     return this.code !== null && NEEDS_REAUTH_CODES.includes(this.code);
@@ -255,9 +264,11 @@ async function request(
   try {
     parsed = text ? JSON.parse(text) : {};
   } catch {
+    // ⛔ A 2xx IS STATUS 0, as in meta-graph.ts: the call was performed and only
+    // the answer is unreadable, so a threads_publish may be live.
     throw new ThreadsError(
       `Threads returned a non-JSON response (${response.status}): ${text.slice(0, 200)}`,
-      response.status,
+      response.ok ? 0 : response.status,
       null,
       null,
       null,

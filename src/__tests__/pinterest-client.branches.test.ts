@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { isUnknownOutcome } from "../retry.js";
 
 /**
  * What pinterest.ts does when the vendor does not answer, answers with
@@ -177,8 +178,11 @@ describe("bodies that are not what the endpoint documents", () => {
     const err = await getPin("pin-1").catch((e) => e);
     expect(err).toBeInstanceOf(PinterestError);
     expect(err.message).toMatch(/expected JSON, got: <html>/);
-    expect(err.message).toMatch(/Pinterest GET \/pins\/pin-1 -> 200/);
-    expect(err.status).toBe(200);
+    expect(err.message).toMatch(/Pinterest GET \/pins\/pin-1 -> 0/);
+    // ⛔ A 2xx that is not JSON was PERFORMED: on a create the post may be live, so it is an
+    // unknown outcome (status 0), never a refusal the ring re-sends (round 9 item 1).
+    expect(err.status).toBe(0);
+    expect(isUnknownOutcome(err)).toBe(true);
   });
 });
 

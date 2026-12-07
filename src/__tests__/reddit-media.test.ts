@@ -83,6 +83,8 @@ beforeEach(() => {
   fetchMediaBytesMock.mockClear();
   mf.maxBytes = undefined;
   submitPostMock.mockResolvedValue({ name: "t3_abc", id: "abc" });
+  // A fresh real Response per call: the shared media fetch (media-fetch.ts)
+  // reads headers and streams the body, and a body can be read once.
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))),

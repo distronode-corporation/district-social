@@ -400,12 +400,11 @@ async function postFacts(refs: string[]): Promise<Map<string, DirectPostFacts>> 
  * that only wanted the broader picture -- so those two are best-effort and
  * simply omitted from the result on failure, with a warning.
  *
- * Nothing in publish.ts calls this yet (it is off-limits for this change --
- * see this file's header docblock). It exists so a future preflight can ask
- * the SAME vendor the publish is about to go to, the direct equivalent of
- * what `assertPinterestBoard` already does for Pinterest once cut over;
- * wiring it in is the same kind of handoff pinterest-transport.ts's
- * postFacts docblock leaves for reconcile.
+ * publish.ts's `resolveRedditRestrictions` asks it, through the ROUTE, before
+ * every Reddit publish: the SAME vendor the publish is about to go to, the
+ * direct equivalent of what `assertPinterestBoard` does for Pinterest. Its
+ * answer feeds `assertPublishable`'s subreddit refusals (a sub that takes no
+ * text post, a required flair).
  */
 async function destinationRules(destination: string): Promise<Record<string, unknown>> {
   const subreddit = normalizeSubreddit(destination);

@@ -22,6 +22,7 @@ import {
   TIKTOK_POST_METRIC_FIELDS,
 } from "../tiktok.js";
 import { isRejection, isUnknownOutcome } from "../retry.js";
+import { ResponseShapeError } from "../http/shape.js";
 
 const CREDS = { accessToken: "act.token", businessId: "open-id-1", scopes: ["video.publish"] };
 
@@ -158,7 +159,30 @@ describe("request failures", () => {
   it("raises a 200 that is not JSON rather than crashing on it", async () => {
     fetchMock.mockResolvedValue(new Response("<html>maintenance</html>", { status: 200 }));
 
-    await expect(publishStatus("s")).rejects.toThrow(/expected JSON, got: <html>maintenance<\/html>/);
+    const err = await publishStatus("s").catch((e: unknown) => e);
+    expect(String(err)).toMatch(/expected JSON, got: <html>maintenance<\/html>/);
+    // ⛔ A 2xx that is not JSON was PERFORMED: on a create the post may be live, so it is an
+    // unknown outcome (status 0), never a refusal the ring re-sends (round 9 item 1).
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it.each(["null", "42", '"ok"', "{}", "[]", '{"code":"0"}'])("⛔ raises a 200 whose body is %s as an unknown outcome, not a TypeError", async (body) => {
+    fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
+
+    const err = await publishStatus("s").catch((e: unknown) => e);
+    // The envelope reader refuses it: a ResponseShapeError, an unknown outcome.
+    expect(err).toBeInstanceOf(ResponseShapeError);
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it("keeps an explicit refusal whose envelope carries no message, naming its code", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ code: 40002 }), { status: 200 }));
+
+    const err = (await publishStatus("s").catch((e: unknown) => e)) as TikTokError;
+    expect(err).toBeInstanceOf(TikTokError);
+    expect(err.code).toBe(40002);
+    expect(err.status).toBe(200);
+    expect(isUnknownOutcome(err)).toBe(false);
   });
 
   it("wraps a network failure as status 0, the engine's no-response sentinel", async () => {

@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { zernioAggregator, ZERNIO_ID, resetZernioAccounts } from "../zernio-aggregator.js";
 import { setZernioTokenResolver } from "../zernio.js";
 import { aggregatorEntry } from "../transport.js";
-import { publishDestination } from "../publish.js";
+import { publishDestination, PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput } from "../transport.js";
 import { FIXTURE_TIKTOK_POST, FIXTURE_ZERNIO_ACCOUNT } from "./helpers/fixtures.js";
 
@@ -1563,5 +1563,23 @@ describe("first comment", () => {
       ),
     ).rejects.toMatchObject({ name: "PublishPreflightError", message: expect.stringMatching(/first comment/) });
     expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  /**
+   * ⛔ Round 9 item 15: the same refusal, reachable BEFORE the release ring.
+   * publish.ts calls the route's `preflight` on the scheduled path, so the
+   * operator reads it in lastError at schedule time, and in publishLeg before
+   * anything is dispatched. From the render alone: no account read, no create.
+   */
+  it("says the fold refusal through preflight, from the render alone, with no network call", () => {
+    const over = { platform: "threads" as const, content: "a".repeat(480), firstComment: "b".repeat(30), mediaIndices: [] };
+
+    expect(() => zernioAggregator.preflight!("threads", over)).toThrow(PublishPreflightError);
+    expect(() => zernioAggregator.preflight!("threads", over)).toThrow(/first comment has to ride in the body/);
+    // Under the cap, with no first comment, and on a platform that never folds one: no refusal.
+    expect(() => zernioAggregator.preflight!("threads", { ...over, content: "a".repeat(400) })).not.toThrow();
+    expect(() => zernioAggregator.preflight!("threads", { ...over, firstComment: undefined })).not.toThrow();
+    expect(() => zernioAggregator.preflight!("linkedin", { ...over, platform: "linkedin" })).not.toThrow();
+    expect(calls).toEqual([]);
   });
 });

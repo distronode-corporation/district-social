@@ -101,6 +101,15 @@ export interface PlatformRender {
    */
   instagramTrialReel?: "MANUAL" | "SS_PERFORMANCE";
   /**
+   * An explicit format where the media alone cannot say it. Absent means the
+   * format is inferred from the media, exactly as before this field existed.
+   * `"story"`: Instagram and Facebook Page only, one image or one video,
+   * published as a 24-hour Story. `content` is kept for Social HQ's own view
+   * but never sent (Stories take no caption), no first comment is posted, and
+   * QA skips its caption rules. QA fails a story on any other platform.
+   */
+  format?: "story";
+  /**
    * TikTok only: turn comments off on the video. Maps to the TikTok API for
    * Business `post_info.disable_comment`. Absent means false (comments on).
    */
@@ -115,6 +124,13 @@ export interface PlatformRender {
    * Absent means true: every post promotes the operator's own brand.
    */
   tiktokBrandOrganic?: boolean;
+  /**
+   * YouTube only: set the render's first JPEG or PNG image (2 MB at most) as
+   * the video's custom thumbnail via thumbnails.set. Best effort: a channel
+   * not verified for custom thumbnails keeps YouTube's frame and the publish
+   * still succeeds, with a warning. Absent means false.
+   */
+  youtubeThumbnail?: boolean;
   subreddit?: string;
   /**
    * Reddit flair, when the target subreddit mandates one. Postiz submits

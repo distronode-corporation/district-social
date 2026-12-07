@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "properties": {
+    "renders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "instagram",
+              "facebook",
+              "threads",
+              "twitter",
+              "linkedin",
+              "youtube",
+              "reddit",
+              "bluesky",
+              "pinterest",
+              "tiktok"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "firstComment": {
+            "type": "string"
+          },
+          "threadItems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mediaIndices": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "rationale": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "renders"
+  ],
+  "additionalProperties": false
+}

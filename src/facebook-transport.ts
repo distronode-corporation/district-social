@@ -568,8 +568,139 @@ async function publishReel(
  * and the try/catch here that keeps a failed comment from failing the whole
  * publish, because the post is already live by that point.
  */
+/** "3 to 60 seconds", the Page Stories guide's video requirements. */
+const STORY_VIDEO_MIN_SEC = 3;
+const STORY_VIDEO_MAX_SEC = 60;
+
+/**
+ * The one image or one video a Page Story carries, refused BEFORE
+ * `metaCredentials()` or any Graph call as a named PublishPreflightError, for
+ * the reason assertSinglePhotoOnly gives. Several media are never trimmed to one.
+ */
+function collectStoryMedia(media: MediaAsset[]): MediaAsset {
+  const [only] = media;
+  if (media.length !== 1 || (only.type !== "image" && only.type !== "video")) {
+    throw new PublishPreflightError(
+      `facebook: a Page Story carries exactly one image or one video, and this render selects ${media.length} ` +
+        "media items. Select one for the Facebook Story, or drop Facebook from the targets.",
+    );
+  }
+  requireMediaUrl("facebook", only);
+  if (only.type === "video") {
+    if (!REEL_VIDEO_FORMATS.includes(only.mimeType)) {
+      throw new PublishPreflightError(
+        `facebook: Page Stories accept MP4 or MOV video, and ${only.path} is "${only.mimeType}".`,
+      );
+    }
+    const sec = only.durationSec;
+    if (sec !== undefined && (sec < STORY_VIDEO_MIN_SEC || sec > STORY_VIDEO_MAX_SEC)) {
+      throw new PublishPreflightError(
+        `facebook: Page Story videos run ${STORY_VIDEO_MIN_SEC} to ${STORY_VIDEO_MAX_SEC} seconds, and ` +
+          `${only.path} runs ${sec}s.`,
+      );
+    }
+  }
+  return only;
+}
+
+/** A Story's post id is missing after Meta accepted it: an unknown outcome (status 0), never a re-send. */
+function storyWithoutPostId(what: string): MetaGraphError {
+  return new MetaGraphError(
+    `facebook: the ${what} Story was accepted but the response carried no post_id; check the Page before ` +
+      "publishing again",
+    0,
+    null,
+    null,
+    null,
+    null,
+  );
+}
+
+/**
+ * Publish a Page Story, per the Page Stories API guide. No caption and no
+ * first comment: a Story takes neither.
+ *
+ * - Photo: upload the photo UNPUBLISHED (`/photos`, `published=false`), then
+ *   `POST /{page-id}/photo_stories` with its `photo_id`. Nothing is public
+ *   until the second call. The ref keeps both ids (encodeRef), like a photo post.
+ * - Video: `/video_stories` start, the hosted-file upload to rupload (the same
+ *   call a Reel uses), the upload status poll, then `upload_phase=finish`,
+ *   which is the point of no return and answers the `post_id`.
+ *
+ * ⚠️ UNVERIFIED against a live Story until the first supervised publish: the
+ * response shapes are the guide's examples.
+ */
+async function publishStory(asset: MediaAsset, creds: MetaCredentials): Promise<string> {
+  const auth = { accessToken: creds.pageToken, appSecret: creds.appSecret };
+  if (asset.type === "image") {
+    const photoShape = metaShape("POST :page-id/photos (story)");
+    const photo = graphBody(
+      photoShape,
+      await graphRequest(`${creds.pageId}/photos`, {
+        method: "POST",
+        params: { url: asset.url, published: false, alt_text_custom: asset.altText },
+        ...auth,
+      }),
+    );
+    const photoId = photoShape.optId(photo.id, "id");
+    if (!photoId) {
+      throw new Error("facebook: the unpublished Story photo upload returned no id; nothing was published");
+    }
+    const storyShape = metaShape("POST :page-id/photo_stories");
+    const story = graphBody(
+      storyShape,
+      await graphRequest(`${creds.pageId}/photo_stories`, {
+        method: "POST",
+        params: { photo_id: photoId },
+        ...auth,
+      }),
+    );
+    const postId = storyShape.optId(story.post_id, "post_id");
+    if (!postId) throw storyWithoutPostId("photo");
+    return encodeRef(postId, photoId);
+  }
+
+  const startShape = metaShape("POST :page-id/video_stories start");
+  const start = graphBody(
+    startShape,
+    await graphRequest(`${creds.pageId}/video_stories`, {
+      method: "POST",
+      params: { upload_phase: "start" },
+      ...auth,
+    }),
+  );
+  const videoId = startShape.optId(start.video_id, "video_id");
+  if (!videoId) {
+    throw new Error("facebook: the video Story upload session started but returned no video_id, so there is nothing to upload to");
+  }
+  await ruploadHostedVideo(videoId, asset.url!, auth);
+  if (!(await waitForReel(videoId, creds, reelUploaded, "uploading"))) {
+    throw new Error(
+      `facebook: Story video ${videoId} was still uploading after ${REEL_POLL.maxAttempts} status checks; nothing ` +
+        "was published, so the next attempt starts a fresh upload",
+    );
+  }
+  const finishShape = metaShape("POST :page-id/video_stories finish");
+  const finish = graphBody(
+    finishShape,
+    await graphRequest(`${creds.pageId}/video_stories`, {
+      method: "POST",
+      params: { upload_phase: "finish", video_id: videoId },
+      ...auth,
+    }),
+  );
+  const finishedPostId = finishShape.optId(finish.post_id, "post_id");
+  if (!finishedPostId) throw storyWithoutPostId("video");
+  return finishedPostId;
+}
+
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media } = input;
+  if (render.format === "story") {
+    const asset = collectStoryMedia(media);
+    const ref = await publishStory(asset, await metaCredentials());
+    return { ref, url: postUrl(ref) };
+  }
   const video = collectReelVideo(media);
   const images = video ? [] : assertSinglePhotoOnly(media);
 
@@ -614,8 +745,20 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
       // transport can hand back (delete/postFacts/postComment all operate
       // on a POST id, not a bare photo id), so this is a loud failure rather
       // than a silent fallback to the photo's own id.
-      throw new Error(
-        `facebook: photo upload succeeded (photo id ${photo.id}) but the response carried no post_id, so there is no post to reference`,
+      //
+      // ⛔ STATUS 0, NOT A PLAIN Error. Meta has already PUBLISHED the photo by
+      // this line. A plain Error is a refusal to publishLeg and publish-due, so
+      // the leg went back to `pending` and the ring posted the photo a second
+      // time. Status 0 is retry.ts's unknown-outcome sentinel: the leg goes to
+      // `failed` and the operator looks before retrying.
+      throw new MetaGraphError(
+        `facebook: photo upload succeeded (photo id ${photo.id}) but the response carried no post_id, so there is no post to reference; ` +
+          "the photo is live, check the Page before publishing again",
+        0,
+        null,
+        null,
+        null,
+        null,
       );
     }
     // ⛔ BOTH ids, not just the story. `photo.id` is the only handle that can

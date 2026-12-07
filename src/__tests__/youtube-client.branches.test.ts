@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { isUnknownOutcome } from "../retry.js";
 
 /**
  * The branches of the youtube.ts vendor client that youtube-client.test.ts does
@@ -132,7 +133,23 @@ describe("network and timeout wrapping", () => {
       .mockResolvedValueOnce(textResponse(200, "", { location: UPLOAD_URL }))
       .mockResolvedValueOnce(textResponse(201, "<html>proxy error</html>"));
 
-    await expect(insertVideo(uploadInput)).rejects.toThrow(/expected JSON, got: <html>/);
+    const err = await insertVideo(uploadInput).catch((e: unknown) => e);
+    expect(String(err)).toMatch(/expected JSON, got: <html>/);
+    // ⛔ A 2xx that is not JSON was PERFORMED: on a create the post may be live, so it is an
+    // unknown outcome (status 0), never a refusal the ring re-sends (round 9 item 1).
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it.each(["null", "7"])("⛔ treats an upload 2xx whose body is %s as an unknown outcome, never a TypeError", async (body) => {
+    fetchMock()
+      .mockResolvedValueOnce(textResponse(200, "", { location: UPLOAD_URL }))
+      .mockResolvedValueOnce(textResponse(201, body));
+
+    const err = (await insertVideo(uploadInput).catch((e: unknown) => e)) as YouTubeError;
+    expect(err).toBeInstanceOf(YouTubeError);
+    expect(err.status).toBe(0);
+    expect(String(err)).toContain("expected a video resource");
+    expect(isUnknownOutcome(err)).toBe(true);
   });
 });
 
@@ -177,7 +194,9 @@ describe("request response handling", () => {
 
   it("throws when a 200 body is present but not JSON", async () => {
     fetchMock().mockResolvedValue(textResponse(200, "not json at all"));
-    await expect(getVideos(["v1"])).rejects.toThrow(/expected JSON, got: not json at all/);
+    const err = await getVideos(["v1"]).catch((e: unknown) => e);
+    expect(String(err)).toMatch(/expected JSON, got: not json at all/);
+    expect(isUnknownOutcome(err)).toBe(true);
   });
 
   it("tolerates a 200 whose payload omits `items` entirely", async () => {

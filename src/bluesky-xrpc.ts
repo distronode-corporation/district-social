@@ -416,7 +416,12 @@ function isExpiredToken(answer: Answer): boolean {
 export interface PostRecord {
   text: string;
   facets?: Facet[];
-  embed?: { $type: "app.bsky.embed.images"; images: Array<{ image: BlobRef; alt: string }> };
+  embed?:
+    | { $type: "app.bsky.embed.images"; images: Array<{ image: BlobRef; alt: string }> }
+    | {
+        $type: "app.bsky.embed.external";
+        external: { uri: string; title: string; description: string; thumb?: BlobRef };
+      };
   reply?: { root: StrongRef; parent: StrongRef };
   langs?: string[];
 }

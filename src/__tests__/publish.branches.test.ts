@@ -364,8 +364,10 @@ describe("resolving what the target subreddit accepts", () => {
     // subreddits nobody has a reading for.
     expect(out?.allow).toEqual(["self"]);
     // ⛔ "media" is never allowed regardless of the subreddit, because
-    // reddit-transport refuses all media publishing outright. Claiming it here
-    // would silence the `subreddit-no-media` QA warning for every subreddit.
+    // reddit-transport sends at most one image, only for a render with no copy
+    // and only with SOCIALMETA_REDDIT_MEDIA_UPLOAD=1, so an image on a render
+    // with copy is dropped. Claiming it here would silence the
+    // `subreddit-no-media` QA warning for every subreddit.
     expect(out?.allow).not.toContain("media");
   });
 

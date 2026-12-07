@@ -639,6 +639,16 @@ export interface DirectTransport {
   /** Pinterest boards, subreddit rules: per-destination config the vendor owns. */
   listBoards?(): Promise<Array<{ id: string; name: string }>>;
   destinationRules?(destination: string): Promise<Record<string, unknown>>;
+
+  /**
+   * A refusal only THIS ROUTE makes, known from the render alone, before any
+   * send (a Zernio-routed leg's first comment folded into a body over Zernio's
+   * cap). Throws PublishPreflightError; returns nothing when the leg can go.
+   * publish.ts runs it with the other per-leg refusals: on the scheduled path,
+   * so the operator reads it at schedule time rather than when the release
+   * ring tries the leg, and in publishLeg before anything is dispatched.
+   */
+  preflight?(render: PlatformRender): void;
 }
 
 /**
@@ -722,6 +732,9 @@ export interface Aggregator {
 
   listBoards?(platform: Platform): Promise<Array<{ id: string; name: string }>>;
   destinationRules?(platform: Platform, destination: string): Promise<Record<string, unknown>>;
+
+  /** DirectTransport.preflight, for one of the platforms this aggregator holds. */
+  preflight?(platform: Platform, render: PlatformRender): void;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -848,10 +861,36 @@ let _overridesResolver: TransportOverridesResolver | null = null;
  *   - channelRules /
  *     postUrl         → NOT wrapped. Pure, synchronous, no vendor call.
  */
+/**
+ * A publish the vendor accepted that came back with no usable ref.
+ *
+ * ⛔ STATUS 0 IS THE POINT. A transport that resolves has, by contract, created
+ * a post, so a missing ref is "it is live and we cannot name it", not a
+ * refusal. Instagram, Pinterest and YouTube all read the id straight off a 2xx
+ * body, and one with no id used to reach `directEntry` as `undefined`, whose
+ * TypeError read as a refusal: the leg went back to `pending` and the ring
+ * posted it again. Status 0 is retry.ts's unknown-outcome sentinel, so the leg
+ * goes to `failed` and the operator looks first.
+ */
+export class PublishedWithoutRefError extends Error {
+  readonly status = 0;
+  constructor(label: string) {
+    super(`${label} was accepted but returned no post id; check the account before publishing again`);
+    this.name = "PublishedWithoutRefError";
+  }
+}
+
+async function requireRef(label: string, published: Promise<DirectPublishResult>): Promise<DirectPublishResult> {
+  const result = await published;
+  if (typeof result?.ref !== "string" || result.ref === "") throw new PublishedWithoutRefError(label);
+  return result;
+}
+
 function withTransportRetry(t: DirectTransport): DirectTransport {
+  const label = `${t.platform}.publishNow`;
   return {
     ...t,
-    publishNow: (input) => withRetry(`${t.platform}.publishNow`, "rejected-only", () => t.publishNow(input)),
+    publishNow: (input) => requireRef(label, withRetry(label, "rejected-only", () => t.publishNow(input))),
     deletePost: (ref) => withRetry(`${t.platform}.deletePost`, "transient", () => t.deletePost(ref)),
     postFacts: (refs) => withRetry(`${t.platform}.postFacts`, "transient", () => t.postFacts(refs)),
   };
@@ -954,7 +993,10 @@ function bindAggregator(aggregator: Aggregator, platform: Platform): RoutedTrans
     platform,
     channelRules: () => aggregator.channelRules(platform),
     publishNow: (input) =>
-      withRetry(`${label}.publishNow`, "rejected-only", () => aggregator.publishNow(platform, input)),
+      requireRef(
+        `${label}.publishNow`,
+        withRetry(`${label}.publishNow`, "rejected-only", () => aggregator.publishNow(platform, input)),
+      ),
     deletePost: (ref) =>
       withRetry(`${label}.deletePost`, "transient", () => aggregator.deletePost(platform, ref)),
     postFacts: (refs) =>
@@ -979,6 +1021,7 @@ function bindAggregator(aggregator: Aggregator, platform: Platform): RoutedTrans
     ...(aggregator.destinationRules
       ? { destinationRules: (dest: string) => aggregator.destinationRules!(platform, dest) }
       : {}),
+    ...(aggregator.preflight ? { preflight: (render) => aggregator.preflight!(platform, render) } : {}),
   };
 
   _boundCache.set(key, bound);

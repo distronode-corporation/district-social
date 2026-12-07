@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { isUnknownOutcome } from "../retry.js";
+import { ResponseShapeError } from "../http/shape.js";
 import { setEngineDeployment } from "../settings.js";
 import { FIXTURE_REDDIT_USER_AGENT } from "./helpers/fixtures.js";
 import {
@@ -168,6 +170,23 @@ describe("reddit client", () => {
       expect(form.get("kind")).toBe("link");
       expect(form.get("url")).toBe("https://example.com/blog");
       expect(form.has("text")).toBe(false);
+    });
+
+    /**
+     * ⛔ AN ACCEPTED SUBMIT WITH AN EMPTY BODY IS AN UNKNOWN OUTCOME, NEVER A
+     * REFUSAL. request() answers `undefined` for a 2xx with no body, and
+     * `res.json` threw a TypeError, which retry.ts reads as a refusal, so the
+     * leg went back to pending and the ring submitted it again.
+     */
+    it("⛔ an empty-body 2xx is status 0 (the post may be live), never a TypeError", async () => {
+      fetchMock().mockResolvedValue(textResponse(200, ""));
+
+      const err = await submitPost({ subreddit: "test", title: "t", kind: "self" }).catch((e: unknown) => e);
+
+      // The response reader refuses the missing body: a ResponseShapeError, which
+      // retry.ts counts as an unknown outcome (see src/http/shape.ts).
+      expect(err).toBeInstanceOf(ResponseShapeError);
+      expect(isUnknownOutcome(err)).toBe(true);
     });
 
     it("throws locally, with no network call, when kind is link and no url is given", async () => {

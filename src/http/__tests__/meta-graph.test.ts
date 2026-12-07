@@ -17,7 +17,11 @@ import {
   getInstagramFollowers,
   ruploadHostedVideo,
   RUPLOAD_TIMEOUT_MS,
+  graphBody,
+  metaShape,
 } from "../meta-graph.js";
+import { isUnknownOutcome } from "../retry.js";
+import { ResponseShapeError } from "../shape.js";
 
 const TOKEN = "page-token-abc";
 const SECRET = "app-secret-xyz";
@@ -145,6 +149,61 @@ describe("graphRequest", () => {
     expect(graphErr.status).toBe(502);
     expect(graphErr.retryable).toBe(true);
   });
+
+  // ⛔ A 2xx that is not JSON means Graph PERFORMED the call. On a create that
+  // is a post that may be live, so the error must be an unknown outcome (status
+  // 0) and never the 200, which publishLeg read as a refusal and re-sent.
+  it("makes a non-JSON 2xx an unknown outcome, not a refusal carrying the 200", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<html>ok</html>", { status: 200 }));
+    const err: unknown = await graphRequest("page-1/photos", {
+      method: "POST",
+      accessToken: TOKEN,
+      appSecret: SECRET,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MetaGraphError);
+    expect((err as MetaGraphError).status).toBe(0);
+    expect((err as MetaGraphError).message).toMatch(/non-JSON response \(200\)/);
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  // `null` and other non-objects parse. On a 2xx graphRequest hands them back unread, and
+  // the caller's reader (graphBody) refuses them as an unknown outcome, never a TypeError.
+  it.each([
+    ["null", 201],
+    ["7", 200],
+  ])("hands a JSON %s body with HTTP %i to the reader, which refuses it as an unknown outcome", async (body, http) => {
+    fetchMock.mockResolvedValueOnce(new Response(body, { status: http }));
+    const parsed = await graphRequest("page-1/feed", { method: "POST", accessToken: TOKEN, appSecret: SECRET });
+    const s = metaShape("POST :page-id/feed");
+    const err: unknown = (() => {
+      try {
+        return graphBody(s, parsed);
+      } catch (e: unknown) {
+        return e;
+      }
+    })();
+    expect(err).toBeInstanceOf(ResponseShapeError);
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it("answers a JSON null body with HTTP 500 as status 500, never a TypeError", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("null", { status: 500 }));
+    const err: unknown = await graphRequest("page-1/feed", {
+      method: "POST",
+      accessToken: TOKEN,
+      appSecret: SECRET,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MetaGraphError);
+    expect((err as MetaGraphError).status).toBe(500);
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it("keeps the Retry-After of a non-object answer", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("false", { status: 503, headers: { "retry-after": "120" } }));
+    const err = (await graphRequest("page-1/feed", { accessToken: TOKEN, appSecret: SECRET }).catch((e: unknown) => e)) as MetaGraphError;
+    expect(err.status).toBe(503);
+    expect(err.retryAfter).toBe("120");
+  });
 });
 
 describe("MetaGraphError classification", () => {
@@ -164,6 +223,16 @@ describe("MetaGraphError classification", () => {
     for (const code of [100, 200, 190, 368]) {
       expect(make(code).retryable).toBe(false);
     }
+  });
+
+  it("⛔ flags API_UNKNOWN and API_SERVICE as an unknown outcome on any status, and nothing else", () => {
+    for (const code of [1, 2]) {
+      expect(make(code).unknownOutcome).toBe(true);
+      expect(make(code, 403).unknownOutcome).toBe(true);
+      expect(isUnknownOutcome(make(code))).toBe(true);
+    }
+    for (const code of [4, 17, 100, 190]) expect(make(code).unknownOutcome).toBe(false);
+    expect(make(null, 503).unknownOutcome).toBe(false);
   });
 
   it("flags dead-token codes as needing a human, not a retry", () => {

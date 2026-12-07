@@ -88,6 +88,10 @@ function statusOf(err: unknown): number | undefined {
  * status, so 429 alone would miss them.
  */
 export function isRejection(err: unknown): boolean {
+  // ⛔ A CLIENT THAT SAYS THE CALL MAY HAVE LANDED IS NEVER A REFUSAL, even on a
+  // 429: Meta's API_SERVICE (2) on a 429 is both, and `shouldRetry` checks this
+  // first, so a `rejected-only` create was re-sent when it may be live.
+  if ((err as { unknownOutcome?: unknown })?.unknownOutcome === true) return false;
   if (statusOf(err) === 429) return true;
   return (err as { rateLimited?: unknown })?.rateLimited === true;
 }
@@ -105,6 +109,13 @@ export function isUnknownOutcome(err: unknown): boolean {
   // A 2xx answer whose body is not the shape the client reads: the vendor
   // performed the request, so a create may have landed (see shape.ts).
   if (err instanceof ResponseShapeError) return true;
+  // ⛔ A CLIENT THAT KNOWS THE CALL MAY HAVE LANDED SAYS SO, WHATEVER THE STATUS.
+  // Meta and Threads answer API_UNKNOWN (1) and API_SERVICE (2) as a body code,
+  // and not only on a 5xx: on a 400 the status check below read a decision, so
+  // a create that may be live went back to pending and the ring re-sent it.
+  // The clients expose it as `unknownOutcome`, as they expose `rateLimited`.
+  if ((err as { unknownOutcome?: unknown })?.unknownOutcome === true) return true;
+
   const status = statusOf(err);
   if (status !== undefined && (status >= 500 || status === 408)) return true;
 
