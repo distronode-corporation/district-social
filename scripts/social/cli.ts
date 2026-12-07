@@ -12,6 +12,7 @@ import { createApiClient, type ApiClient } from "./api.js";
 import { readApiConfig } from "./config.js";
 import { registerPreflight } from "./preflight.js";
 import { registerUnschedule } from "./unschedule.js";
+import { registerDelete } from "./delete.js";
 import {
   ALL_PLATFORMS,
   type ChannelRulesSnapshot,
@@ -453,6 +454,7 @@ export function createProgram(deps: CliDeps = {}): Command {
 
   registerPreflight(program, api);
   registerUnschedule(program, api);
+  registerDelete(program, api);
 
   program
     .command("accounts")

@@ -107,6 +107,7 @@ Every command except `profiles` can print the API's answer as JSON:
 | `preflight <id>` | `GET /drafts/:id/preflight` | Read-only, no vendor write: QA, digest, each target's route, LinkedIn's write scope, the Pinterest board, X's cost, duplicates, the next publish tick |
 | `publish <id> --approval-id <uuid> [--session <id>]` | `POST /drafts/:id/publish` | Publish, citing the approval a person created for this draft (`show` lists them). Body exactly `{ approvalId, sessionId }`; `--session` defaults to `CLAUDE_CODE_SESSION_ID`, else refused. The CLI never invents an approval id |
 | `unschedule <id> [--session <id>]` | `POST /drafts/:id/unschedule` | Take a scheduled post back while every leg is still `<platform>:pending`; its approval's outcome becomes `cancelled` |
+| `delete <id>` | `DELETE /drafts/:id` | Delete your OWN agent draft while it is `draft`, with no legs, no approval and no evidence, so its media is free for a corrected draft. Prints the id, title, media count and asset ids; a refusal (403 not yours, 409 approved, scheduled, published, legs or evidence) prints the API's reason. Anything else belongs to the account owner, in Social HQ |
 | `accounts` | `GET /accounts` | Publish-readiness of all ten platforms, on the route each one uses |
 | `evidence [id]` | `GET /drafts/:id/evidence`, or `GET /evidence` | One draft's approvals, evidence rows, LinkedIn calls and live legs; with no id, every evidence row (`--platform`, `--since <iso>`, `--limit 1-500`). Always JSON |
 | `profiles [--checklist]` | none | What every public profile should say, from the injected brand pack; read-only. Present only when a brand pack is injected |
@@ -202,6 +203,7 @@ cli.ts                  createProgram(deps): commands, each one API call (or a f
 api.ts                  the API client: the origin pin, ADC ID token, JSON or multipart, ApiError
 preflight.ts            `preflight` and its terminal view
 unschedule.ts           `unschedule`
+delete.ts               `delete`
 render.ts               terminal rendering of drafts and QA
 config.ts               config.json loading (the api block, defaults), wireEngineEnv()
 config.example.json     template, copy to config.json
@@ -275,4 +277,5 @@ on that service account; the service account itself needs no roles.
 
 - No calendar view in the CLI; Social HQ's calendar covers it. `list` shows
   the drafts, newest first.
-- The CLI cannot edit or delete a draft; Social HQ can.
+- The CLI cannot edit a draft, and `delete` removes only your own draft while it is
+  unapproved and unpublished; Social HQ does the rest.

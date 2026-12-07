@@ -14,7 +14,7 @@
  */
 
 import type { Aggregator, DirectConnectStatus, DirectPostFacts, DirectPublishInput, DirectPublishResult, TransportChannelRules } from "./transport.js";
-import { threadReplies, type Platform } from "./types.js";
+import { threadReplies, type Platform, type PlatformRender } from "./types.js";
 import {
   createPost,
   getAnalytics,
@@ -330,9 +330,21 @@ function mediaItems(input: DirectPublishInput) {
  * platforms whose transports send a first comment (SENDS_FIRST_COMMENT), it is
  * appended to the body instead, and refused before any create when the folded
  * body passes Zernio's own cap (QA measured the two values separately).
+ *
+ * ⚠️ The refusal is also the aggregator's `preflight` (round 9 item 15), which
+ * publish.ts runs at schedule time and before the send; the throw here stays as
+ * the last guard for a caller that reaches publishNow directly.
  */
-function bodyFor(platform: Platform, input: DirectPublishInput): string {
-  const { content, firstComment } = input.render;
+function bodyFor(platform: Platform, render: PlatformRender): string {
+  // This route publishes feed posts only. A Story sent through it would go out as a feed
+  // post with the copy a Story never shows, so it is refused before any call.
+  if (render.format === "story") {
+    throw new PublishPreflightError(
+      `${platform} Stories publish only through the direct ${platform} route, not through Zernio. ` +
+        "Switch this platform's routing to direct, or drop the story format from this version.",
+    );
+  }
+  const { content, firstComment } = render;
   // Zernio forwards the body as the YouTube description, which refuses < and >
   // and caps at 5000 bytes, so it gets the same sanitize-then-cut as the
   // direct upload. QA measures before the swap, so a body at the cap with
@@ -401,6 +413,11 @@ export const zernioAggregator: Aggregator = {
   // written into every `via:zernio:...` leg and the codec rejects capitals.
   displayName: "Zernio",
 
+  /** The fold refusal of bodyFor, from the render alone (no account read, no create). */
+  preflight(platform: Platform, render: PlatformRender): void {
+    bodyFor(platform, render);
+  },
+
   platforms(): readonly Platform[] {
     // Everything Zernio can serve that we also model. Whether an ACCOUNT is
     // connected is a connectStatus question, not a capability one: reporting a
@@ -445,7 +462,7 @@ export const zernioAggregator: Aggregator = {
   },
 
   async publishNow(platform: Platform, input: DirectPublishInput): Promise<DirectPublishResult> {
-    const content = bodyFor(platform, input);
+    const content = bodyFor(platform, input.render);
     const account = await accountFor(platform);
     const media = mediaItems(input);
     const platformSpecificData = platformData(platform, input, media);

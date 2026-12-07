@@ -418,9 +418,10 @@ describe("youtube analytics", () => {
 
 describe("youtube transport: non-Error failures, sparse bodies and tag edge cases", () => {
   const fetchMock = () => fetch as unknown as ReturnType<typeof vi.fn>;
-  // A real Response per call: the shared media fetch streams res.body under a
-  // byte cap (media-fetch.ts), and a body can only be consumed once.
-  const okBytes = () => new Response(new Uint8Array([1]));
+  // A real Response per call, resolved the way fetch resolves it: the shared
+  // media fetch streams res.body under a byte cap (media-fetch.ts), and a body
+  // can only be consumed once.
+  const okBytes = async () => new Response(new Uint8Array([1]));
 
   it("connectStatus stringifies a thrown non-Error into the reason", async () => {
     getMyChannelMock.mockRejectedValue("socket hang up");
@@ -429,7 +430,7 @@ describe("youtube transport: non-Error failures, sparse bodies and tag edge case
   });
 
   it("refuses to upload when the media host answers non-2xx", async () => {
-    fetchMock().mockResolvedValue({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) });
+    fetchMock().mockImplementation(async () => new Response(null, { status: 404 }));
     await expect(youtubeTransport.publishNow(input())).rejects.toThrow(
       "youtube: failed to fetch media asset (404): https://cdn.example.com/clip.mp4",
     );

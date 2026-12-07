@@ -210,7 +210,9 @@ async function request(
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw new YouTubeError(res.status, `expected JSON, got: ${text.slice(0, 200)}`, method, path);
+    // Status 0 for a 2xx: the call was performed and only the answer is
+    // unreadable, so a create may be live (retry.ts's unknown-outcome sentinel).
+    throw new YouTubeError(0, `expected JSON, got: ${text.slice(0, 200)}`, method, path);
   }
 }
 
@@ -241,6 +243,12 @@ export interface YouTubeVideoMetadata {
   tags?: string[];
   categoryId: string;
   privacyStatus: YouTubePrivacyStatus;
+  /**
+   * `status.containsSyntheticMedia`: the altered or synthetic content
+   * disclosure, true for a generated (Veo) clip, the same disclosure Instagram's
+   * `is_ai_generated` and TikTok's `aiGenerated` carry. Sent only when true.
+   */
+  containsSyntheticMedia?: boolean;
 }
 
 export interface YouTubeUploadInput extends YouTubeVideoMetadata {
@@ -324,6 +332,7 @@ export async function insertVideo(input: YouTubeUploadInput): Promise<YouTubeVid
     },
     status: {
       privacyStatus: input.privacyStatus,
+      ...(input.containsSyntheticMedia ? { containsSyntheticMedia: true } : {}),
     },
   };
 
@@ -385,9 +394,11 @@ export async function insertVideo(input: YouTubeUploadInput): Promise<YouTubeVid
   if (!uploadRes.ok) {
     throw new YouTubeError(uploadRes.status, text, "PUT", "/upload/videos (bytes)");
   }
+  // ⛔ STATUS 0 BELOW, NOT THE 2xx: the bytes were accepted, so the video may be
+  // live, and a 2xx status read as a refusal the ring re-sent (round 9 item 1).
   if (!text) {
     throw new YouTubeError(
-      uploadRes.status,
+      0,
       "upload succeeded but the response carried no video resource body",
       "PUT",
       "/upload/videos (bytes)",
@@ -397,10 +408,43 @@ export async function insertVideo(input: YouTubeUploadInput): Promise<YouTubeVid
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    throw new YouTubeError(uploadRes.status, `expected JSON, got: ${text.slice(0, 200)}`, "PUT", "/upload/videos (bytes)");
+    throw new YouTubeError(0, `expected JSON, got: ${text.slice(0, 200)}`, "PUT", "/upload/videos (bytes)");
+  }
+  // ⛔ `null` (or any non-object) parses, and toVideo would throw a status-less
+  // TypeError, read as a decision: the same unknown outcome as no body at all.
+  if (parsed === null || typeof parsed !== "object") {
+    throw new YouTubeError(0, `expected a video resource, got: ${text.slice(0, 200)}`, "PUT", "/upload/videos (bytes)");
   }
   // A 2xx whose resource cannot be read is a shape error: an unknown outcome, never re-uploaded.
   return toVideo(shape("youtube", "PUT /upload/videos (bytes)"), parsed, "(body)");
+}
+
+const THUMBNAIL_BASE = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set";
+
+/**
+ * thumbnails.set: `POST {THUMBNAIL_BASE}?videoId=<id>` with the image bytes as
+ * the body (media upload, `image/jpeg`, `image/png` or
+ * `application/octet-stream`, at most 2 MB, per
+ * developers.google.com/youtube/v3/docs/thumbnails/set). Needs the youtube,
+ * youtube.upload or youtube.force-ssl scope, and a channel verified for custom
+ * thumbnails: an unverified one answers 403 (`forbidden`). Throws a
+ * YouTubeError on any non-2xx; the caller decides whether that matters.
+ */
+export async function setThumbnail(videoId: string, imageBytes: Uint8Array<ArrayBuffer>, mimeType: string): Promise<void> {
+  const accessToken = await token();
+  const path = "/thumbnails/set";
+  const resOpts: VendorFetchOptions = { timeoutMs: REQUEST_TIMEOUT_MS, wrap: wrapAs("POST", path) };
+  const res = await vendorFetch(
+    `${THUMBNAIL_BASE}?${new URLSearchParams({ videoId }).toString()}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": mimeType },
+      body: imageBytes,
+    },
+    resOpts,
+  );
+  const text = await vendorText(res, resOpts);
+  if (!res.ok) throw new YouTubeError(res.status, text, "POST", path, retryAfterHeader(res));
 }
 
 /**

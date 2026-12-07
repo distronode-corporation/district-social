@@ -193,6 +193,19 @@ export class MetaGraphError extends Error {
   }
 
   /**
+   * The other half of `retryable`: API_UNKNOWN (1) or API_SERVICE (2), so the
+   * call MAY have been performed, whatever the HTTP status says.
+   *
+   * ⛔ META SENDS THESE ON A 4xx TOO. retry.ts judged by status alone, and a
+   * 400 read as a decision: a create that may be live was a refusal, the leg
+   * went back to pending and the ring re-sent it. isUnknownOutcome reads this
+   * before the status, the way isRejection reads `rateLimited`.
+   */
+  get unknownOutcome(): boolean {
+    return this.code !== null && TRANSIENT_CODES.includes(this.code);
+  }
+
+  /**
    * True when the token is dead or lost its grant. Distinct from retryable
    * because it needs a HUMAN at a consent screen, not a retry: these tokens are
    * operator-minted and nothing in the publish path can renew them.
@@ -312,9 +325,15 @@ export async function graphRequest(
   } catch {
     // A non-JSON body from Graph means an edge/proxy answered, not the API.
     // Surface it as a status-shaped error so `retryable` can still classify it.
+    //
+    // ⛔ A 2xx IS STATUS 0. The call was performed and only the answer is
+    // unreadable, which on a create (a photo, a feed post, a Reel finish, an
+    // Instagram media_publish) means the post may be live. Carrying the 200
+    // made it a refusal to publishLeg, and the ring posted it again; 0 is
+    // retry.ts's unknown-outcome sentinel.
     throw new MetaGraphError(
       `Meta returned a non-JSON response (${response.status}): ${text.slice(0, 200)}`,
-      response.status,
+      response.ok ? 0 : response.status,
       null,
       null,
       null,

@@ -515,6 +515,18 @@ export interface CreatePostInput {
    * feeds skip.
    */
   langs?: string[];
+  /**
+   * A link card (`app.bsky.embed.external`). Ignored when `images` is set: a
+   * record carries one embed, and the images are what the operator attached.
+   */
+  external?: ExternalCard;
+}
+
+export interface ExternalCard {
+  uri: string;
+  title: string;
+  description: string;
+  thumb?: BlobRef;
 }
 
 export interface CreateReplyInput extends CreatePostInput {
@@ -522,12 +534,15 @@ export interface CreateReplyInput extends CreatePostInput {
   parent: StrongRef;
 }
 
-function buildEmbed(images: PostImage[] | undefined): PostRecord["embed"] {
-  if (!images?.length) return undefined;
-  return {
-    $type: "app.bsky.embed.images",
-    images: images.map((i) => ({ image: i.blob, alt: i.alt })),
-  };
+function buildEmbed(images: PostImage[] | undefined, external: ExternalCard | undefined): PostRecord["embed"] {
+  if (images?.length) {
+    return {
+      $type: "app.bsky.embed.images",
+      images: images.map((i) => ({ image: i.blob, alt: i.alt })),
+    };
+  }
+  if (!external) return undefined;
+  return { $type: "app.bsky.embed.external", external };
 }
 
 /** The app.bsky.feed.post lexicon's limits on what one record may carry. */
@@ -564,7 +579,7 @@ async function post(
     return await agent.post({
       text: input.text,
       facets: input.facets,
-      embed: buildEmbed(input.images),
+      embed: buildEmbed(input.images, input.external),
       reply: input.reply,
       ...(input.langs?.length ? { langs: input.langs.slice(0, 3) } : {}),
     });

@@ -11,6 +11,7 @@ path = [
   "NOTICE",
   ".nvmrc",
   "src/__tests__/fixtures/**",
+  "src/__tests__/__snapshots__/**",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "Distronode Corporation"

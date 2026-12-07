@@ -447,9 +447,10 @@ describe("x transport", () => {
 describe("x transport: non-Error failures, alt text, url-less assets and media host errors", () => {
   const fetchMock = () => fetch as unknown as ReturnType<typeof vi.fn>;
   const setAltMock = setMediaAltText as unknown as ReturnType<typeof vi.fn>;
-  // A real Response per call: the shared media fetch streams res.body under a
-  // byte cap (media-fetch.ts), and a body can only be consumed once.
-  const okBytes = () => new Response(new Uint8Array([7]));
+  // A real Response per call, resolved the way fetch resolves it: the shared
+  // media fetch streams res.body under a byte cap (media-fetch.ts), and a body
+  // can only be consumed once.
+  const okBytes = async () => new Response(new Uint8Array([7]));
 
   // Braces matter: a function RETURNED from beforeEach is run as its teardown,
   // and mockReset() returns the mock itself.
@@ -464,7 +465,7 @@ describe("x transport: non-Error failures, alt text, url-less assets and media h
   });
 
   it("refuses to post when the media host answers non-2xx", async () => {
-    fetchMock().mockResolvedValue({ ok: false, status: 500, arrayBuffer: async () => new ArrayBuffer(0) });
+    fetchMock().mockImplementation(async () => new Response(null, { status: 500 }));
     await expect(xTransport.publishNow(input({ media: [image()] }))).rejects.toThrow(
       "x: failed to fetch media asset (500): https://cdn.example.com/card.png",
     );

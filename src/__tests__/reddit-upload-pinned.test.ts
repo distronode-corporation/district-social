@@ -48,7 +48,8 @@ afterEach(() => {
 
 describe("uploadMediaAsset with a pinned dispatcher", () => {
   it("passes the guard's dispatcher and redirect policy through to the S3 POST", async () => {
-    const dispatcher = { pinned: true };
+    const close = vi.fn(async () => undefined);
+    const dispatcher = { pinned: true, close };
     h.prepare.mockResolvedValue({ dispatcher, redirect: "error" });
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn<FetchFn>>;
     fetchMock
@@ -64,5 +65,66 @@ describe("uploadMediaAsset with a pinned dispatcher", () => {
     expect(init.redirect).toBe("error");
     expect(init.dispatcher).toBe(dispatcher);
     expect(result.url).toBe("https://bucket.s3.amazonaws.com/k.jpg");
+    // The pinned Agent is per call: closed once the POST settles.
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the S3 reply body before closing the pinned Agent", async () => {
+    // uploadMediaAsset never reads the reply body (only res.ok and
+    // res.status). undici counts a request as in-flight until its body has
+    // arrived, so Agent.close() would wait on a body nobody consumes. The
+    // body is cancelled first, then the close proceeds.
+    const order: string[] = [];
+    const close = vi.fn(async () => {
+      order.push("close");
+    });
+    const cancel = vi.fn(async () => {
+      order.push("cancel");
+    });
+    const dispatcher = { pinned: true, close };
+    h.prepare.mockResolvedValue({ dispatcher, redirect: "error" });
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn<FetchFn>>;
+    fetchMock
+      .mockResolvedValueOnce(
+        response(200, { args: { action: "https://bucket.s3.amazonaws.com/", fields: [{ name: "key", value: "k.jpg" }] } }),
+      )
+      .mockResolvedValueOnce({
+        ...response(201, undefined),
+        body: { cancel },
+      } as unknown as Response);
+
+    const result = await uploadMediaAsset(new Uint8Array([1]), "c.jpg", "image/jpeg");
+
+    expect(result.url).toBe("https://bucket.s3.amazonaws.com/k.jpg");
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["cancel", "close"]);
+  });
+
+  it("tolerates a body cancel that refuses, and still closes the Agent", async () => {
+    // A cancel can reject (a body already disturbed by the transport). The
+    // upload still succeeded, so the failure must not turn it into an error,
+    // and the close must still run.
+    const close = vi.fn(async () => undefined);
+    const cancel = vi.fn(async () => {
+      throw new Error("body already consumed");
+    });
+    const dispatcher = { pinned: true, close };
+    h.prepare.mockResolvedValue({ dispatcher, redirect: "error" });
+    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn<FetchFn>>;
+    fetchMock
+      .mockResolvedValueOnce(
+        response(200, { args: { action: "https://bucket.s3.amazonaws.com/", fields: [{ name: "key", value: "k.jpg" }] } }),
+      )
+      .mockResolvedValueOnce({
+        ...response(201, undefined),
+        body: { cancel },
+      } as unknown as Response);
+
+    const result = await uploadMediaAsset(new Uint8Array([1]), "c.jpg", "image/jpeg");
+
+    expect(result.url).toBe("https://bucket.s3.amazonaws.com/k.jpg");
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

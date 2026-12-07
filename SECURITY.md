@@ -33,7 +33,7 @@ backported.
 ## Verifying a release
 
 Each release is published to npm from `.github/workflows/release.yml` with npm provenance.
-From the version after 0.1.0, the same workflow attaches the tarball, `SHA256SUMS` and the
+From 0.2.0, the same workflow attaches the tarball, `SHA256SUMS` and the
 provenance to the GitHub release: `district-social-X.Y.Z.sigstore.json` is the SLSA
 provenance as a Sigstore bundle, and `district-social-X.Y.Z.intoto.jsonl` holds every
 attestation npm recorded for the version, one bundle per line. To check a downloaded

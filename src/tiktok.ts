@@ -143,8 +143,12 @@ async function request(
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    throw new TikTokError(res.status, null, `expected JSON, got: ${text.slice(0, 200)}`, method, path);
+    // Status 0 for a 2xx: the call was performed and only the answer is
+    // unreadable, so a create may be live (retry.ts's unknown-outcome sentinel).
+    throw new TikTokError(0, null, `expected JSON, got: ${text.slice(0, 200)}`, method, path);
   }
+  // An envelope without a numeric `code` (`null`, a non-object, `{}`, `[]`) says neither
+  // success nor refusal: the readers below throw ResponseShapeError, an unknown outcome.
   const s = shape("tiktok", `${method} ${path}`);
   const envelope = s.obj(parsed, "(body)");
   const code = s.num(envelope.code, "code");

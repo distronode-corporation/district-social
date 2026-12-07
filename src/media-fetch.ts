@@ -63,7 +63,8 @@ export interface MediaFetchOptions {
 }
 
 /**
- * A render asset's bytes, fetched with a timeout and a byte cap.
+ * A render asset's bytes, fetched through the SSRF guard with a timeout and a
+ * byte cap.
  *
  * Throws the platform-prefixed fetch error on a non-2xx answer (the exact
  * text the transports always threw, byte for byte), on a destination the SSRF
@@ -91,7 +92,14 @@ export async function fetchMediaBytes(
   // ⛔ One deadline for the whole call: the destination lookup, the fetch and the
   // body read. A lookup that outlives it fails the call as a timeout, and the
   // dispatcher it builds afterwards is destroyed, since nobody else holds it.
-  const signal = AbortSignal.timeout(timeoutMs);
+  // A timeout override the signal refuses throws here, synchronously, before any request;
+  // it still comes back as the plain platform error, never as a raw RangeError.
+  let signal: AbortSignal;
+  try {
+    signal = AbortSignal.timeout(timeoutMs);
+  } catch (err: unknown) {
+    throw failed(err);
+  }
   const preparing = preparePinnedHttpsFetch(url);
   const deadline = new Promise<"timeout">((resolve) => {
     signal.addEventListener("abort", () => resolve("timeout"), { once: true });

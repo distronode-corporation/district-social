@@ -51,7 +51,25 @@
  *
  * Requires `ffmpeg` on PATH.
  */
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * ⚠️ THE MEDIA FETCH'S SSRF GUARD IS LET THROUGH FOR THE LOCAL SERVER ONLY. The
+ * clip is served from 127.0.0.1 over plain http (see `serveBytes`), which the
+ * guard refuses by design (security scan F22). Every other URL still meets the
+ * real guard; its refusals are proven in media-fetch.test.ts.
+ */
+vi.mock("../ssrf.js", async (importActual) => {
+  const actual = await importActual<typeof import("../ssrf.js")>();
+  return {
+    ...actual,
+    preparePinnedHttpsFetch: async (raw: string) =>
+      new URL(raw).hostname === "127.0.0.1"
+        ? { dispatcher: undefined, redirect: undefined }
+        : actual.preparePinnedHttpsFetch(raw),
+  };
+});
+
 import { getVideos, setYouTubeTokenResolver } from "../youtube.js";
 import { youtubeTransport } from "../youtube-transport.js";
 import { defaults } from "../settings.js";

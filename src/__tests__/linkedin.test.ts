@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { isUnknownOutcome } from "../retry.js";
 import {
   LinkedInError,
   LINKEDIN_VERSION,
@@ -582,7 +583,11 @@ describe("linkedin client", () => {
         text: async () => "<html>not json</html>",
         headers: new Headers(),
       });
-      await expect(getOrganizationUrn()).rejects.toThrow(/expected JSON/);
+      const err = await getOrganizationUrn().catch((e: unknown) => e);
+      expect(String(err)).toMatch(/expected JSON/);
+      // ⛔ A 2xx that is not JSON was PERFORMED: on a create the post may be live, so it is an
+      // unknown outcome (status 0), never a refusal the ring re-sends (round 9 item 1).
+      expect(isUnknownOutcome(err)).toBe(true);
     });
   });
 

@@ -138,6 +138,8 @@ export const REELS_VIDEO_FORMATS: readonly string[] = ["video/mp4", "video/quick
 
 /** "3 seconds minimum", same reference. The 15-minute maximum is channelRules().maxVideoSec. */
 export const REELS_MIN_SEC = 3;
+/** A Story video's longest run (Content Publishing reference, `media_type=STORIES`). */
+export const STORY_MAX_SEC = 60;
 
 /** Caps concurrent GET /{ig-media-id} lookups during a reconcile sweep — same
  *  reasoning and same figure as pinterest-transport.ts's POST_FACTS_CONCURRENCY:
@@ -588,10 +590,69 @@ async function fetchPermalink(
  * permalink as `url`. A Reel's media id deletes, reconciles, comments and reads
  * insights through exactly the same calls an image's does.
  */
+/**
+ * The one image or one video a Story carries, refused BEFORE any Graph call as
+ * a named PublishPreflightError (the same per-leg isolation collectReelVideo
+ * gives). A Story is a single frame: several images are not trimmed to one.
+ */
+function collectStoryMedia(media: MediaAsset[]): { video: MediaAsset | null; image?: InstagramImageSource } {
+  const video = collectReelVideo(media);
+  if (video) {
+    if (video.durationSec !== undefined && video.durationSec > STORY_MAX_SEC) {
+      throw new PublishPreflightError(
+        `Instagram Stories run at most ${STORY_MAX_SEC}s per video, and ${video.path} runs ${video.durationSec}s. ` +
+          "Trim it, publish it as a Reel instead, or drop Instagram from the targets.",
+      );
+    }
+    return { video };
+  }
+  const images = collectImages(media);
+  if (images.length !== 1 || media.length !== 1) {
+    throw new PublishPreflightError(
+      `Instagram Stories carry exactly one image or one video, and this render selects ${media.length} media ` +
+        "items. Select one for the Instagram Story, or drop Instagram from the targets.",
+    );
+  }
+  return { video: null, image: images[0] };
+}
+
+/**
+ * One STORIES container (`media_type=STORIES` with `image_url` or `video_url`),
+ * per the /{ig-user-id}/media reference. No `caption`: Stories take none, so
+ * none is sent. Then the same status poll and `media_publish` as any post.
+ */
+async function createStoryContainer(
+  igUserId: string,
+  accessToken: string,
+  appSecret: string,
+  media: MediaAsset[],
+): Promise<string> {
+  const { video, image } = collectStoryMedia(media);
+  const id = createdId(
+    "POST :ig-user-id/media story",
+    await graphRequest(`${igUserId}/media`, {
+      method: "POST",
+      params: video
+        ? {
+            media_type: "STORIES",
+            video_url: video.url,
+            is_ai_generated: isAiGeneratedAsset(video) ? true : undefined,
+          }
+        : { media_type: "STORIES", image_url: image!.url },
+      accessToken,
+      appSecret,
+    }),
+  );
+  await waitUntilFinished(id, accessToken, appSecret, video ? REELS_POLL : IMAGE_POLL);
+  return id;
+}
+
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media } = input;
   assertNoGif(media);
-  const video = collectReelVideo(media);
+  const story = render.format === "story";
+  if (story) collectStoryMedia(media);
+  const video = story ? null : collectReelVideo(media);
 
   const { pageToken: accessToken, appSecret, igUserId } = await metaCredentials();
   if (!igUserId) {
@@ -601,7 +662,9 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
   }
 
   let creationId: string;
-  if (video) {
+  if (story) {
+    creationId = await createStoryContainer(igUserId, accessToken, appSecret, media);
+  } else if (video) {
     creationId = await createReelContainer(igUserId, accessToken, appSecret, video, render);
     await waitUntilFinished(creationId, accessToken, appSecret, REELS_POLL);
   } else {
@@ -629,7 +692,8 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
   }));
 
   let warnings: string[] | undefined;
-  if (render.firstComment) {
+  // A Story takes no comments, so a first comment is never sent on one.
+  if (render.firstComment && !story) {
     try {
       await postComment(mediaId, render.firstComment);
     } catch (err) {

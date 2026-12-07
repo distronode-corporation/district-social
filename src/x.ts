@@ -140,7 +140,9 @@ async function request(method: string, path: string, opts: { body?: unknown; tim
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw new XError(res.status, `expected JSON, got: ${text.slice(0, 200)}`, method, path);
+    // Status 0 for a 2xx: the call was performed and only the answer is
+    // unreadable, so a create may be live (retry.ts's unknown-outcome sentinel).
+    throw new XError(0, `expected JSON, got: ${text.slice(0, 200)}`, method, path);
   }
 }
 

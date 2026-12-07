@@ -23,6 +23,8 @@ import {
   getPosts,
   getProfile,
   uploadBlob,
+  type ExternalCard,
+  type Facet,
   type PostImage,
   type StrongRef,
 } from "./bluesky.js";
@@ -40,6 +42,7 @@ import { threadReplies, type MediaAsset } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
 import { fetchMediaBytes, requireMediaUrl } from "./media-fetch.js";
 import { measureLength } from "./length.js";
+import { fetchLinkCard } from "./link-card.js";
 
 /** Bluesky's own hard cap. Never both images and video in one post. */
 const MAX_IMAGES = 4;
@@ -159,6 +162,41 @@ function assertNoVideo(media: MediaAsset[]): void {
   }
 }
 
+/** The first link facet's URI in the post's text, if any. */
+function firstLink(facets: Facet[] | undefined): string | undefined {
+  for (const facet of facets ?? []) {
+    for (const feature of facet.features) {
+      // The lexicon requires `uri` on a link feature, so the $type is the check.
+      if (feature.$type === "app.bsky.richtext.facet#link") return (feature as { uri: string }).uri;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The link card for a post with a URL and no media (`app.bsky.embed.external`).
+ *
+ * ⛔ BEST EFFORT, NEVER A FAILURE. Anything that goes wrong (the page is
+ * unreachable, blocked by the SSRF guard, has no title, the thumb upload is
+ * refused) gives a card without a thumb or no card at all, and the post goes
+ * out as it always did: text with a link facet.
+ */
+async function linkCard(facets: Facet[] | undefined): Promise<ExternalCard | undefined> {
+  const uri = firstLink(facets);
+  if (!uri) return undefined;
+  const card = await fetchLinkCard(uri);
+  if (!card) return undefined;
+  const external: ExternalCard = { uri: card.uri, title: card.title, description: card.description };
+  if (card.image) {
+    try {
+      external.thumb = await uploadBlob(card.image.bytes, card.image.mimeType);
+    } catch (err) {
+      console.warn(`[bluesky] link card thumb upload failed, posting the card without it: ${getErrorMessage(err)}`);
+    }
+  }
+  return external;
+}
+
 /**
  * `app.bsky.feed.post` caps `text` at 3000 UTF-8 BYTES as well as 300
  * graphemes. QA counts graphemes, and 300 of them can run past 3000 bytes
@@ -220,7 +258,15 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
   // The render's language tags ride on the root and on every inline reply: a
   // reply is its own record, and a language feed reads each record's own tag.
   const langs = render.langs?.length ? render.langs : undefined;
-  const root = await blueskyCreatePost({ text: rootRich.text, facets: rootRich.facets, images, langs });
+  // A post with media carries the media; only a render that selects no media gets a card.
+  const external = media.length ? undefined : await linkCard(rootRich.facets);
+  const root = await blueskyCreatePost({
+    text: rootRich.text,
+    facets: rootRich.facets,
+    images,
+    langs,
+    ...(external ? { external } : {}),
+  });
 
   const items = threadReplies(render);
   if (!items.length) {

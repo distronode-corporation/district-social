@@ -34,9 +34,11 @@ import {
   transportForEntry,
   parseTransportMode,
   noRouteMessage,
+  PublishedWithoutRefError,
   type Aggregator,
   type DirectTransport,
 } from "../transport.js";
+import { isUnknownOutcome } from "../retry.js";
 import type { Platform } from "../types.js";
 import { FIXTURE_BLUESKY_AT_URI, FIXTURE_LINKEDIN_SHARE_URN, FIXTURE_PINTEREST_BOARD, FIXTURE_YOUTUBE_VIDEO } from "./helpers/fixtures.js";
 
@@ -776,6 +778,20 @@ describe("aggregator bound view", () => {
     expect(publishNow).toHaveBeenCalledTimes(1);
   });
 
+  it("makes an accepted publish with no ref an unknown outcome", async () => {
+    const publishNow = vi.fn().mockResolvedValue({ ref: "" });
+    registerAggregator({ ...fakeAggregator("zernio", ["reddit"]), publishNow });
+    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+
+    const routed = (await routeTransportFor("reddit"))!;
+    const err = await routed.transport.publishNow({} as never).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PublishedWithoutRefError);
+    expect((err as Error).message).toBe(
+      "zernio:reddit.publishNow was accepted but returned no post id; check the account before publishing again",
+    );
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
   it("passes the platform through to every method", async () => {
     const deletePost = vi.fn().mockResolvedValue(undefined);
     registerAggregator({ ...fakeAggregator("zernio", ["reddit", "pinterest"]), deletePost });
@@ -1059,6 +1075,31 @@ describe("registration wraps transports in retry", () => {
         destination: {},
       } as never),
     ).rejects.toThrow("down");
+    expect(publishNow).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * ⛔ A transport that RESOLVES has created a post. One that resolves with no
+   * ref (Instagram, Pinterest or YouTube reading the id off a 2xx body that had
+   * none) used to reach `directEntry` as `undefined`, whose TypeError read as a
+   * refusal: the leg went back to `pending` and the ring posted it again.
+   */
+  it.each([
+    ["an undefined ref", { ref: undefined }],
+    ["an empty ref", { ref: "" }],
+    ["a non-string ref", { ref: 42 }],
+    ["no result at all", undefined],
+  ])("turns a resolved publish with %s into an unknown outcome, sent once", async (_label, resolved) => {
+    const publishNow = vi.fn().mockResolvedValue(resolved);
+    registerTransport({ ...fakeTransport("bluesky"), publishNow });
+
+    const err = await registeredTransportFor("bluesky")!
+      .publishNow({ render: { platform: "bluesky", content: "hi" } as never, media: [], draftId: "d", destination: {} })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PublishedWithoutRefError);
+    expect((err as PublishedWithoutRefError).status).toBe(0);
+    expect((err as Error).message).toMatch(/^bluesky\.publishNow was accepted but returned no post id/);
+    expect(isUnknownOutcome(err)).toBe(true);
     expect(publishNow).toHaveBeenCalledTimes(1);
   });
 

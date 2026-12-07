@@ -3,6 +3,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+/**
+ * The guard runs FOR REAL by default (a passthrough spy), so the hostile-input
+ * tests below meet its actual shape checks. Under NODE_ENV=test it skips DNS and
+ * answers no dispatcher; the production half of its answer (a pinned dispatcher
+ * and `redirect: "error"`) is stubbed per test, the way reddit-upload-pinned.test.ts
+ * proves the same wiring for the S3 upload.
+ */
+vi.mock("../ssrf.js", async (importActual) => {
+  const actual = await importActual<typeof import("../ssrf.js")>();
+  return { ...actual, preparePinnedHttpsFetch: vi.fn(actual.preparePinnedHttpsFetch) };
+});
+
 import { fetchMediaBytes, MEDIA_FETCH_MAX_BYTES, MEDIA_FETCH_TIMEOUT_MS } from "../media-fetch.js";
 import { isUnknownOutcome } from "../retry.js";
 
@@ -115,6 +128,20 @@ describe("fetchMediaBytes", () => {
 
     const err = await fetchMediaBytes("bluesky", "https://cdn.example.com/a.png").catch((e: unknown) => e);
     expect((err as Error).message).toBe("bluesky: failed to fetch media asset (fetch failed): https://cdn.example.com/a.png");
+    expect(isUnknownOutcome(err)).toBe(false);
+  });
+
+  // The timeout signal is built while the fetch call is made, so a bad
+  // override throws there, synchronously, before any request; it still comes
+  // back as the plain platform error, never as a raw RangeError.
+  it("wraps a timeout override the signal refuses, before any request", async () => {
+    const err = await fetchMediaBytes("linkedin", "https://cdn.example.com/a.png", { timeoutMs: -1 }).catch(
+      (e: unknown) => e,
+    );
+    expect((err as Error).message).toMatch(
+      /^linkedin: failed to fetch media asset \(The value of "delay" is out of range\..*\): https:\/\/cdn\.example\.com\/a\.png$/,
+    );
+    expect(fetch).not.toHaveBeenCalled();
     expect(isUnknownOutcome(err)).toBe(false);
   });
 

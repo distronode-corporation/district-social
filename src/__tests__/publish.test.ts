@@ -440,6 +440,66 @@ describe("publishing to an aggregator-routed platform", () => {
     expect(d.status).toBe("scheduled");
   });
 
+  /**
+   * ⛔ Round 9 item 15: a refusal only the ROUTE can make (Zernio folds a first
+   * comment into the body and refuses one past its cap) ran only inside
+   * publishNow, at release time, so a scheduled draft said nothing until the
+   * ring tried the leg, and then again on every tick. The route's `preflight`
+   * now runs with the other per-leg refusals.
+   */
+  describe("a route's own preflight", () => {
+    const preflight = vi.fn<NonNullable<Aggregator["preflight"]>>();
+
+    beforeEach(() => {
+      preflight.mockReset();
+      registerAggregator({ ...fakeAggregator(), preflight });
+      invalidateConnectedAccounts();
+    });
+
+    const redditDraft = () =>
+      draft({ targets: ["reddit"], renders: [render({ platform: "reddit", subreddit: "smallbusiness" })] });
+
+    it("⛔ at => its refusal is RECORDED at schedule time and the leg stays pending", async () => {
+      preflight.mockImplementation(() => {
+        throw new PublishPreflightError("the first comment has to ride in the body, and together they are over the cap");
+      });
+      const d = redditDraft();
+
+      await publishDraft(d, { at: FUTURE });
+
+      expect(preflight).toHaveBeenCalledWith("reddit", d.renders[0]);
+      expect(d.status).toBe("scheduled");
+      expect(d.providerPostId).toBe("via:zernio:reddit:pending");
+      expect(d.lastError).toBe("reddit: the first comment has to ride in the body, and together they are over the cap");
+      expect(aggPublish).not.toHaveBeenCalled();
+    });
+
+    it("⛔ now => its refusal stops the leg before anything is dispatched", async () => {
+      preflight.mockImplementation(() => {
+        throw new PublishPreflightError("over the cap");
+      });
+      const d = redditDraft();
+
+      await publishDraft(d, { now: true });
+
+      expect(aggPublish).not.toHaveBeenCalled();
+      expect(d.providerPostId).toBe("via:zernio:reddit:pending");
+      expect(d.lastError).toBe("reddit: over the cap");
+    });
+
+    it("a preflight that passes leaves both paths as they were", async () => {
+      const scheduled = redditDraft();
+      await publishDraft(scheduled, { at: FUTURE });
+      expect(scheduled.lastError).toBeUndefined();
+
+      const now = redditDraft();
+      await publishDraft(now, { now: true });
+      expect(preflight).toHaveBeenCalledTimes(2);
+      expect(aggPublish).toHaveBeenCalledOnce();
+      expect(now.providerPostId).toBe("via:zernio:reddit:zp_1~t3_abc");
+    });
+  });
+
   it("stamps a FAILED leg with via:<id>, so the retry goes back to the same route", async () => {
     aggPublish.mockRejectedValue(new Error("subreddit requires flair"));
     const d = draft({

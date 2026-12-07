@@ -258,7 +258,9 @@ async function request(
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw new RedditError(res.status, `expected JSON, got: ${text.slice(0, 200)}`, method, path);
+    // Status 0 for a 2xx: the request was performed and only the answer is
+    // unreadable, so a submit may be live (retry.ts's unknown-outcome sentinel).
+    throw new RedditError(0, `expected JSON, got: ${text.slice(0, 200)}`, method, path);
   }
 }
 
@@ -313,14 +315,19 @@ const MEDIA_POST_WS_TIMEOUT_MS = 30_000;
  * `_submit_media` has relied on for years (one JSON message, `{type:"success",
  * payload:{redirect}}` or `{type:"failed"}`), not a documented contract.
  *
- * ⛔ Every failure here is a 200 RedditError, which retry.ts never repeats under
- * `rejected-only`: the submit was ACCEPTED, so the post may well exist, and a
- * retry would post it twice. The message says to check before republishing.
+ * ⛔ Every failure whose outcome is unknown (no announcement, an unreadable one,
+ * one that names no post, a timeout) is a status-0 RedditError, retry.ts's
+ * unknown-outcome sentinel: the submit was ACCEPTED, so the post may well exist.
+ * Reddit's own `{type:"failed"}` is the one definite answer, kept at 200. withRetry never
+ * repeats it under `rejected-only`, and publishLeg and publish-due mark the leg
+ * `failed` rather than `pending`. It was a 200, which kept withRetry away but
+ * read as a refusal to the ring, which then posted it again on the next tick.
+ * The message says to check before republishing.
  */
 function awaitMediaPost(websocketUrl: string): Promise<RedditPost> {
   const unknownOutcome = (why: string) =>
     new RedditError(
-      200,
+      0,
       `Reddit accepted the image post but its id never arrived (${why}); check the account's posts before publishing again`,
       "POST",
       "/api/submit",
@@ -479,8 +486,10 @@ export async function submitPost(input: SubmitPostInput): Promise<RedditPost> {
     return awaitMediaPost(data.websocket_url);
   }
   if (!data?.id || !data?.name) {
+    // Status 0: the submit was accepted with no errors, so the post may exist
+    // (see awaitMediaPost). A 200 here read as a refusal and was re-sent.
     throw new RedditError(
-      200,
+      0,
       "submit returned 200 with no errors but no usable post id/name either",
       "POST",
       "/api/submit",
@@ -670,7 +679,9 @@ export interface RedditSubredditAbout {
  * its own contents are incomplete). This is not used here for that reason --
  * see reddit-transport.ts's destinationRules docblock for how the gap is
  * closed instead (this transport never needs "does this subreddit accept
- * images" anyway, since it refuses all media publishing regardless).
+ * images" anyway: it sends at most one image, only for a render with no copy
+ * and only with SOCIALMETA_REDDIT_MEDIA_UPLOAD=1, falling back to a self post
+ * when the upload fails, and never sends video).
  */
 export async function getSubredditAbout(subreddit: string): Promise<RedditSubredditAbout> {
   const s = shape("reddit", "GET /r/:subreddit/about");
@@ -940,16 +951,29 @@ export async function uploadMediaAsset(
   }
   upload.set("file", new Blob([bytes], { type: mimeType }), filename);
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    body: upload,
-    signal: AbortSignal.timeout(MEDIA_UPLOAD_TIMEOUT_MS),
-    // Both present in production; both undefined under NODE_ENV==="test",
-    // where preparePinnedHttpsFetch skips DNS, so the init shape is unchanged
-    // for unit tests.
-    ...(redirect ? { redirect } : {}),
-    ...(dispatcher ? { dispatcher } : {}),
-  } as RequestInit & { dispatcher?: UndiciAgent });
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
+      method: "POST",
+      body: upload,
+      signal: AbortSignal.timeout(MEDIA_UPLOAD_TIMEOUT_MS),
+      // Both present in production; both undefined under NODE_ENV==="test",
+      // where preparePinnedHttpsFetch skips DNS, so the init shape is unchanged
+      // for unit tests.
+      ...(redirect ? { redirect } : {}),
+      ...(dispatcher ? { dispatcher } : {}),
+    } as RequestInit & { dispatcher?: UndiciAgent });
+    // Only res.ok and res.status are read, so the reply body is never
+    // consumed. Cancel it before the close below: undici counts a request as
+    // in-flight until its body has arrived, and Agent.close() waits for
+    // in-flight requests, so an unconsumed body could stall the close.
+    await res.body?.cancel().catch(() => undefined);
+  } finally {
+    // The pinned Agent is per call: closed once the POST settles, so its
+    // keep-alive socket is not left for the GC (the engine's callers keep
+    // this close local; the app-wide sites share withPinnedFetch in ssrf.ts).
+    await dispatcher?.close();
+  }
   if (!res.ok) {
     throw new RedditError(res.status, `S3 upload rejected the asset (HTTP ${res.status})`, "POST", endpoint);
   }

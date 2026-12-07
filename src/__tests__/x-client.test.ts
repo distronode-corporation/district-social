@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { isUnknownOutcome } from "../retry.js";
+import { ResponseShapeError } from "../http/shape.js";
 
 /**
  * Coverage for the new x.ts vendor client (x-transport.ts's "how do we talk
@@ -150,6 +152,23 @@ describe("x client", () => {
     it("throws when the response carries no id", async () => {
       (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(201, { data: {} }));
       await expect(createTweet({ text: "orphaned" })).rejects.toThrow(/no id was returned/);
+    });
+
+    /**
+     * ⛔ AN ACCEPTED CREATE WITH AN EMPTY BODY IS AN UNKNOWN OUTCOME, NEVER A
+     * REFUSAL. request() answers `undefined` for a 2xx with no body, and
+     * `res.data` threw a TypeError, which retry.ts reads as a refusal, so the
+     * leg went back to pending and the ring tweeted it again.
+     */
+    it("⛔ an empty-body 2xx is status 0 (the tweet may be live), never a TypeError", async () => {
+      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(emptyResponse(201));
+
+      const err = await createTweet({ text: "landed, unreadable" }).catch((e: unknown) => e);
+
+      // The response reader refuses the missing body: a ResponseShapeError, which
+      // retry.ts counts as an unknown outcome (see src/http/shape.ts).
+      expect(err).toBeInstanceOf(ResponseShapeError);
+      expect(isUnknownOutcome(err)).toBe(true);
     });
 
     it("wraps a vendor rejection in an XError", async () => {
@@ -405,7 +424,11 @@ describe("x client", () => {
         status: 200,
         text: async () => "<html>not json</html>",
       });
-      await expect(getMe()).rejects.toThrow(/expected JSON/);
+      const err = await getMe().catch((e: unknown) => e);
+      expect(String(err)).toMatch(/expected JSON/);
+      // ⛔ A 2xx that is not JSON was PERFORMED: on a create the post may be live, so it is an
+      // unknown outcome (status 0), never a refusal the ring re-sends (round 9 item 1).
+      expect(isUnknownOutcome(err)).toBe(true);
     });
 
     /**

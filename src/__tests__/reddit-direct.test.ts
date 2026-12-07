@@ -20,8 +20,9 @@ import type { DirectPublishInput, PublishDestination } from "../transport.js";
  *     sends that rather than Retry-After;
  *   - the operator hints on the two `json.errors` codes a Social HQ post meets
  *     (flair required, RATELIMIT), with no prototype key leaking into a message;
- *   - the image-post websocket handshake, where every failure must stay a 200
- *     that retry.ts never repeats (the submit was accepted, a retry posts twice);
+ *   - the image-post websocket handshake, where every failure must be an
+ *     unknown outcome (status 0) that retry.ts never repeats and the ring never
+ *     re-sends (the submit was accepted, a second send posts twice);
  *   - the clean refusal of a copy-less video post.
  *
  * ⚠️ These prove THIS CLIENT'S behaviour. The websocket protocol is PRAW's
@@ -218,7 +219,11 @@ describe("image post websocket", () => {
     expect((err as RedditError).message).toMatch(why);
     expect((err as RedditError).message).toMatch(/check the account's posts before publishing again/);
     expect(isRejection(err)).toBe(false);
-    expect(isUnknownOutcome(err)).toBe(false);
+    // ⛔ TRUE, not false. A 200 kept withRetry away but read as a refusal to
+    // publishLeg and publish-due, which left the leg `pending` and posted it
+    // again on the next tick. Status 0 marks the leg `failed` instead.
+    expect(isUnknownOutcome(err)).toBe(true);
+    expect((err as RedditError).status).toBe(0);
   });
 
   it("an error, then a close, settles once with the first reason", async () => {
@@ -235,7 +240,16 @@ describe("image post websocket", () => {
     fetchMock().mockResolvedValue(imageSubmitAnswer({ websocket_url: WS }));
     const pending = submitImage();
     (await opened()).onclose!();
-    await expect(pending).rejects.toThrow(/closed before announcing/);
+    const err = await pending.catch((e: unknown) => e);
+    expect(String(err)).toMatch(/closed before announcing/);
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it("a reported failure stays a refusal, because nothing was posted", async () => {
+    fetchMock().mockResolvedValue(imageSubmitAnswer({ websocket_url: WS }));
+    const pending = submitImage();
+    (await opened()).onmessage!({ data: '{"type":"failed"}' });
+    expect(isUnknownOutcome(await pending.catch((e: unknown) => e))).toBe(false);
   });
 
   it("gives up after 30s of silence", async () => {
@@ -269,6 +283,21 @@ describe("image post websocket", () => {
     fetchMock().mockResolvedValue(imageSubmitAnswer({ websocket_url: WS }));
     await expect(submitPost({ subreddit: "s", title: "t", kind: "self", text: "x" })).rejects.toThrow(/no usable post id\/name/);
     expect(FakeSocket.last).toBeNull();
+  });
+
+  // ⛔ An accepted submit with no id, or a 200 whose body is not JSON, may be
+  // a live post: an unknown outcome (status 0), never a re-send.
+  it("an accepted submit with no usable id is an unknown outcome", async () => {
+    fetchMock().mockResolvedValue(imageSubmitAnswer({}));
+    const err = await submitPost({ subreddit: "s", title: "t", kind: "self", text: "x" }).catch((e: unknown) => e);
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it("a 200 submit answer that is not JSON is an unknown outcome", async () => {
+    fetchMock().mockResolvedValue(response(200, "<html>ok</html>"));
+    const err = await submitPost({ subreddit: "s", title: "t", kind: "self", text: "x" }).catch((e: unknown) => e);
+    expect(String(err)).toMatch(/expected JSON, got: <html>ok<\/html>/);
+    expect(isUnknownOutcome(err)).toBe(true);
   });
 });
 

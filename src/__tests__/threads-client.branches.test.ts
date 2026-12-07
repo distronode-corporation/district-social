@@ -116,6 +116,20 @@ describe("ThreadsError.rateLimited, the gate on re-sending a create", () => {
     }
   });
 
+  /**
+   * ⛔ AND THEY ARE UNKNOWN OUTCOMES ON A 4xx. The status alone read a 400 as a
+   * refusal, so a container create Threads may have performed went back to
+   * pending and the ring re-sent it.
+   */
+  it("⛔ reads API_UNKNOWN and API_SERVICE on a 400 as an unknown outcome, so the leg fails rather than re-posts", () => {
+    for (const code of [1, 2]) {
+      expect(make(code).unknownOutcome).toBe(true);
+      expect(isUnknownOutcome(make(code))).toBe(true);
+    }
+    for (const code of [4, 100, 190]) expect(make(code).unknownOutcome).toBe(false);
+    expect(make(null, 400).unknownOutcome).toBe(false);
+  });
+
   it("is false when Threads sent no error code at all, rather than treating absence as a limit", () => {
     // A 503 with no envelope: retryable on status alone, but nothing was said
     // about a rate limit, so a create must not be repeated on this evidence.

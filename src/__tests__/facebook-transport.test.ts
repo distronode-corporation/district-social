@@ -23,6 +23,7 @@ vi.mock("../meta-graph.js", async (importActual) => {
 import { MetaGraphError, graphRequest, metaCredentials, ruploadHostedVideo } from "../meta-graph.js";
 import { REEL_POLL, facebookTransport } from "../facebook-transport.js";
 import { PublishPreflightError } from "../publish.js";
+import { isRejection, isUnknownOutcome } from "../retry.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 
@@ -195,6 +196,19 @@ describe("facebook transport", () => {
     it("throws loudly when the photo response carries no post_id", async () => {
       graphRequestMock.mockResolvedValue({ id: "photo-1" });
       await expect(facebookTransport.publishNow(input({ media: [image()] }))).rejects.toThrow(/no post_id/);
+    });
+
+    // ⛔ The photo is already live when post_id is missing. A plain Error read
+    // as a refusal, so publishLeg left the leg `pending` and the ring posted the
+    // photo a second time. It must be an unknown outcome (status 0).
+    it("makes a missing post_id an unknown outcome, so the leg fails rather than re-sending", async () => {
+      graphRequestMock.mockResolvedValue({ id: "photo-1" });
+      const err = await facebookTransport.publishNow(input({ media: [image()] })).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(MetaGraphError);
+      expect((err as MetaGraphError).status).toBe(0);
+      expect(isUnknownOutcome(err)).toBe(true);
+      expect(isRejection(err)).toBe(false);
+      expect((err as Error).message).toMatch(/photo is live, check the Page before publishing again/);
     });
 
     it("degrades to the bare post ref, without throwing, when no photo id comes back", async () => {
