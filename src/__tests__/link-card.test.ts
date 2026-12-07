@@ -55,7 +55,7 @@ vi.mock("../bluesky.js", async (importActual) => {
 
 import { buildRichText, createPost, uploadBlob } from "../bluesky.js";
 import { blueskyTransport } from "../bluesky-transport.js";
-import { fetchLinkCard, LINK_CARD_LIMITS, prepareWithin, readMetaTags } from "../link-card.js";
+import { fetchLinkCard, LINK_CARD_LIMITS, prepareWithin, readMetaTags, readTitleTag } from "../link-card.js";
 
 const fetchMock = (): ReturnType<typeof vi.fn> => fetch as unknown as ReturnType<typeof vi.fn>;
 const buildRichTextMock = buildRichText as unknown as ReturnType<typeof vi.fn>;
@@ -115,9 +115,52 @@ describe("readMetaTags", () => {
     expect(tags.has("og:description")).toBe(false);
   });
 
+  it("never reads attribute-like text inside another attribute's value", () => {
+    const tags = readMetaTags(`<meta name="x" content='a property="og:title" content="Fake"'><meta property="og:title" content="Real">`);
+    expect(tags.get("og:title")).toBe("Real");
+    expect(tags.get("x")).toBe('a property="og:title" content="Fake"');
+  });
+
+  it("reads unquoted values and boolean attributes, and skips <metadata> and the like", () => {
+    const tags = readMetaTags(`<metadata name="no" content="no"><META itemprop property=og:type content=website/><meta/name="n" content="v">`);
+    expect(tags.get("og:type")).toBe("website/");
+    expect(tags.get("n")).toBe("v");
+    expect(tags.has("no")).toBe(false);
+  });
+
+  it("allows spaces around the = of an attribute", () => {
+    expect(readMetaTags(`<meta property = "og:title"  content =\t'Spaced'>`).get("og:title")).toBe("Spaced");
+  });
+
+  it("stops at an unterminated tag or quote, keeping what it read before", () => {
+    expect(readMetaTags(`<meta name="a" content="1"><meta name="b" content="2"`).has("b")).toBe(false);
+    expect([...readMetaTags(`<meta name="a" content="1"><meta name="b" content="2`).keys()]).toEqual(["a"]);
+    expect(readMetaTags(`<meta name="a" content="1"><meta `).get("a")).toBe("1");
+  });
+
+  it("reads a hostile page in linear time: thousands of unterminated tags", () => {
+    const started = Date.now();
+    readMetaTags(`<meta a=b `.repeat(100_000));
+    readMetaTags(`<meta "`.repeat(100_000));
+    readTitleTag(`<title `.repeat(100_000));
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
   it("decodes numeric entities and the named ones it knows, and leaves the rest as written", () => {
     const tags = readMetaTags(`<meta name="t" content="Caf&#233; &#xE9; &AMP; &#1114112; &#xD800; &eacute;">`);
     expect(tags.get("t")).toBe("Café é & &#1114112; &#xD800; &eacute;");
+  });
+});
+
+describe("readTitleTag", () => {
+  it.each([
+    ["<head><TITLE lang=en>Launch</TITLE></head>", "Launch"],
+    ["<head></head>", undefined],
+    ["<title", undefined],
+    ["<title>never closed", undefined],
+    ["<title>a <b>bold</b> title</title>", undefined],
+  ])("reads %j as %j", (html, title) => {
+    expect(readTitleTag(html)).toBe(title);
   });
 });
 

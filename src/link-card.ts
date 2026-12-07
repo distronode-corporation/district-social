@@ -133,22 +133,86 @@ function decodeEntities(s: string): string {
   });
 }
 
-/** An attribute's quoted value. The name must follow whitespace, so `data-content` is not `content`. */
-function attr(tag: string, name: string): string | undefined {
-  const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i").exec(tag);
-  return m ? (m[2] ?? m[3]) : undefined;
+const SPACE = new Set([" ", "\t", "\n", "\r", "\f"]);
+
+/**
+ * Every `<meta ...>` tag's attributes, read in one forward pass over the page (linear in its
+ * length, whatever it holds). A quoted value is consumed whole, so a `>` or attribute-like
+ * text inside it is never read as markup; names are lower-cased, and the first of a repeated
+ * name wins. An unterminated tag or quote ends the scan: nothing after it can close.
+ */
+function metaTagAttributes(html: string): Array<Map<string, string>> {
+  const lower = html.toLowerCase();
+  const tags: Array<Map<string, string>> = [];
+  const n = html.length;
+  let i = 0;
+  for (;;) {
+    const start = lower.indexOf("<meta", i);
+    if (start === -1) return tags;
+    let j = start + 5;
+    if (j < n && !SPACE.has(html[j]) && html[j] !== "/" && html[j] !== ">") {
+      i = j; // `<metadata>` and the like
+      continue;
+    }
+    const attrs = new Map<string, string>();
+    for (;;) {
+      while (j < n && (SPACE.has(html[j]) || html[j] === "/")) j++;
+      if (j >= n) return tags;
+      if (html[j] === ">") {
+        j++;
+        break;
+      }
+      let k = j;
+      while (k < n && !SPACE.has(html[k]) && html[k] !== "/" && html[k] !== ">" && html[k] !== "=") k++;
+      const name = lower.slice(j, k);
+      j = k;
+      while (j < n && SPACE.has(html[j])) j++;
+      let value = "";
+      if (html[j] === "=") {
+        j++;
+        while (j < n && SPACE.has(html[j])) j++;
+        const quote = html[j];
+        if (quote === '"' || quote === "'") {
+          const close = html.indexOf(quote, j + 1);
+          if (close === -1) return tags;
+          value = html.slice(j + 1, close);
+          j = close + 1;
+        } else {
+          let e = j;
+          while (e < n && !SPACE.has(html[e]) && html[e] !== ">") e++;
+          value = html.slice(j, e);
+          j = e;
+        }
+      }
+      if (name && !attrs.has(name)) attrs.set(name, value);
+    }
+    tags.push(attrs);
+    i = j;
+  }
 }
 
 /** `<meta property|name="key" content="...">`, first match per key, attribute order free. */
 export function readMetaTags(html: string): Map<string, string> {
   const out = new Map<string, string>();
-  // A quoted value may hold `>` (`content="A > B"`): consume quotes whole before the closing `>`.
-  for (const [tag] of html.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
-    const key = (attr(tag, "property") ?? attr(tag, "name"))?.toLowerCase();
-    const content = attr(tag, "content");
+  for (const attrs of metaTagAttributes(html)) {
+    const key = (attrs.get("property") ?? attrs.get("name"))?.toLowerCase();
+    const content = attrs.get("content");
     if (key && content !== undefined && !out.has(key)) out.set(key, decodeEntities(content).trim());
   }
   return out;
+}
+
+/** The first `<title>`'s text, found with plain index searches (linear); none if it holds markup. */
+export function readTitleTag(html: string): string | undefined {
+  const lower = html.toLowerCase();
+  const open = lower.indexOf("<title");
+  if (open === -1) return undefined;
+  const gt = html.indexOf(">", open);
+  if (gt === -1) return undefined;
+  const close = lower.indexOf("</title>", gt);
+  if (close === -1) return undefined;
+  const text = html.slice(gt + 1, close);
+  return text.includes("<") ? undefined : text;
 }
 
 function clip(s: string, max: number): string {
@@ -167,7 +231,7 @@ export async function fetchLinkCard(url: string): Promise<LinkCard | null> {
     if (!page) return null;
     const html = new TextDecoder().decode(page.bytes);
     const meta = readMetaTags(html);
-    const titleTag = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1];
+    const titleTag = readTitleTag(html);
     const title = meta.get("og:title") || meta.get("twitter:title") || (titleTag ? decodeEntities(titleTag).trim() : "");
     if (!title) return null;
     const description = meta.get("og:description") || meta.get("twitter:description") || meta.get("description") || "";

@@ -336,6 +336,14 @@ function mediaItems(input: DirectPublishInput) {
  * the last guard for a caller that reaches publishNow directly.
  */
 function bodyFor(platform: Platform, render: PlatformRender): string {
+  // This route publishes feed posts only. A Story sent through it would go out as a feed
+  // post with the copy a Story never shows, so it is refused before any call.
+  if (render.format === "story") {
+    throw new PublishPreflightError(
+      `${platform} Stories publish only through the direct ${platform} route, not through Zernio. ` +
+        "Switch this platform's routing to direct, or drop the story format from this version.",
+    );
+  }
   const { content, firstComment } = render;
   // Zernio forwards the body as the YouTube description, which refuses < and >
   // and caps at 5000 bytes, so it gets the same sanitize-then-cut as the

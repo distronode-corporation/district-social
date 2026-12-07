@@ -36,8 +36,12 @@ untrusted input without the checks this file says are the application's.
    upload host is untrusted input. Each client reads it field by field at this boundary
    (see "Responses are validated field by field" below).
 3. **Library to the model.** A model reply is untrusted input, held to the requested schema
-   and to QA. Draft text going the other way is fenced as data (`src/untrusted.ts`), since
-   whoever wrote it is not the operator giving the model its instructions.
+   and to QA. Draft text going the other way is fenced as data (`src/untrusted.ts`) in the
+   QA review, the formatter and the reviser, since whoever wrote it is not the operator
+   giving the model its instructions. One path is not fenced: alt-text generation
+   (`generateAltText`, `src/format.ts`) quotes the first 300 characters of the post text in
+   its prompt. Its answer is only an alt text, cut to 200 characters, and it is
+   shown with the draft for approval like any other render text.
 4. **Library to credential sources.** Tokens and the Claude key enter only through the
    resolvers, the `CredentialStore` port and `setSecretGetter`, at the moment a call needs
    them. Ambient cloud identity enters through `google-auth-library` and the workload

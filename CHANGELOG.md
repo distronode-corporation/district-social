@@ -25,7 +25,9 @@ client and the release assets.
 
 - **Instagram Stories and Facebook Page Stories.** A render with `format: "story"` publishes
   one image or one video as a Story. A Story takes no caption and no first comment, and QA
-  checks a Story render for exactly one image or video.
+  checks a Story render for exactly one image or video. An Instagram Story video runs at
+  most 60 seconds, and a Story routed through Zernio is refused before any call, since that
+  route can only post to the feed.
 - **YouTube custom thumbnails.** A YouTube render can carry a thumbnail image
   (`youtubeThumbnail`), set after the upload; QA accepts it beside the video.
 - **YouTube's synthetic-media label.** An upload whose asset is marked as AI-generated is

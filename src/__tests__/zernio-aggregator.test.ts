@@ -1582,4 +1582,14 @@ describe("first comment", () => {
     expect(() => zernioAggregator.preflight!("linkedin", { ...over, platform: "linkedin" })).not.toThrow();
     expect(calls).toEqual([]);
   });
+
+  it("refuses a Story render, which this route would post as a feed post, before any call", async () => {
+    const story = { platform: "instagram" as const, content: "x", mediaIndices: [0], format: "story" as const };
+    expect(() => zernioAggregator.preflight!("instagram", story)).toThrow(PublishPreflightError);
+    expect(() => zernioAggregator.preflight!("instagram", story)).toThrow(/Stories publish only through the direct instagram route/);
+    await expect(
+      zernioAggregator.publishNow("instagram", { render: story, media: [], draftId: "d", destination: {} } as never),
+    ).rejects.toThrow(PublishPreflightError);
+    expect(calls).toEqual([]);
+  });
 });
