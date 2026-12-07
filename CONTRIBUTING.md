@@ -87,9 +87,10 @@ per file, by the thresholds in `vitest.config.ts`. The rules that go with it:
   Dependabot applies the same 7-day cooldown to its routine version updates. A security
   update is the exception: Dependabot opens it as soon as the advisory lands, and a person
   reviews it like any other change.
-- **Overrides are for advisories.** `overrides.minimatch` lifts eslint's and
-  typescript-eslint's `minimatch` 10.x to a release with the fix for GHSA-g3hv-75wg-m249
-  (patched in 11.0.1). Drop it once both depend on a patched range.
+- **Overrides are for advisories.** `overrides.minimatch` holds eslint's and
+  typescript-eslint's `minimatch` at 11.0.10, the first release with the fixes for
+  GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 and GHSA-3924-r96c-gp9w (it
+  first lifted them off 10.x for GHSA-g3hv-75wg-m249). Drop it once both depend on a patched range.
 - **TypeScript follows typescript-eslint.** TypeScript is 6.0, the newest line in
   typescript-eslint's peer range; TypeScript 7 has no JavaScript API for it to load yet.
 - **Few, and permissive.** Prefer the standard library and the existing dependencies. Say in
