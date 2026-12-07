@@ -40,8 +40,10 @@ untrusted input without the checks this file says are the application's.
    QA review, the formatter and the reviser, since whoever wrote it is not the operator
    giving the model its instructions. One path is not fenced: alt-text generation
    (`generateAltText`, `src/format.ts`) quotes the first 300 characters of the post text in
-   its prompt. Its answer is only an alt text, cut to 200 characters, and it is
-   shown with the draft for approval like any other render text.
+   its prompt. Its answer is only an alt text, cut to 200 characters. The library does not
+   show it to anyone: a caller that uses `generateAltText` or `generateAltTextsFromFiles`
+   must put the alt text in front of the approver with the rest of the draft, so it is part
+   of what the approval covers.
 4. **Library to credential sources.** Tokens and the Claude key enter only through the
    resolvers, the `CredentialStore` port and `setSecretGetter`, at the moment a call needs
    them. Ambient cloud identity enters through `google-auth-library` and the workload
@@ -87,7 +89,7 @@ Mapped to the CWE Top 25 and the OWASP Top 10 where they apply to a library like
 | weakness | how it is countered | where it is tested |
 | --- | --- | --- |
 | Server-side request forgery (CWE-918, OWASP A10) | `src/ssrf.ts`: HTTPS only, no localhost, metadata or private and reserved ranges on the literal host and every resolved address, pinned dispatcher, no redirects (the link card follows up to 3 by hand, checking each hop). Where the library applies it is in SECURITY.md's threat model | `src/__tests__/ssrf.test.ts`, `src/__tests__/reddit-upload-pinned.test.ts`, `src/__tests__/media-fetch-pinned.test.ts`, `src/__tests__/reddit-media-pinned.test.ts`, `src/__tests__/link-card.test.ts` |
-| Prompt injection through draft text | Draft and source text reach the model as fenced data beside standing rules; fence look-alikes are redacted by the formatter and the reviser, and refused by the QA review (`src/untrusted.ts`, `src/qa.ts`); deterministic QA does not depend on the model | `src/__tests__/untrusted.test.ts`, `src/__tests__/format.test.ts`, `src/__tests__/revise.test.ts`, `src/__tests__/qa.test.ts` |
+| Prompt injection through draft text | In the QA review, the formatter and the reviser, draft and source text reach the model as fenced data beside standing rules; fence look-alikes are redacted by the formatter and the reviser, and refused by the QA review (`src/untrusted.ts`, `src/qa.ts`); deterministic QA does not depend on the model. Exception: `generateAltText` quotes post text unfenced (trust boundary 3) | `src/__tests__/untrusted.test.ts`, `src/__tests__/format.test.ts`, `src/__tests__/revise.test.ts`, `src/__tests__/qa.test.ts` |
 | Uncontrolled resource consumption (CWE-400, CWE-770) | Byte caps that refuse (`src/read-capped.ts`), time bounds on vendor calls (`src/http/vendor-fetch.ts`) and media fetches (`src/media-fetch.ts`) | `src/__tests__/read-capped.test.ts`, `src/__tests__/media-fetch.test.ts`, `src/__tests__/reddit-media.test.ts` |
 | Improper certificate validation (CWE-295) | Node's TLS with certificate verification at its defaults; no code disables it (no `rejectUnauthorized: false`, no `NODE_TLS_REJECT_UNAUTHORIZED`) | Source: none of either appears in the tree |
 | Hard-coded or leaked credentials (CWE-798, CWE-532) | No credential in the repository; tokens come from resolvers at call time; gitleaks scans the whole history on every push to main, every pull request and weekly (`.github/workflows/gitleaks.yml`); the Bluesky login identifier is stored only as a SHA-256 | `src/__tests__/bluesky.test.ts` |

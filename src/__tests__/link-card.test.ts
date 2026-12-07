@@ -128,6 +128,10 @@ describe("readMetaTags", () => {
     expect(tags.has("no")).toBe(false);
   });
 
+  it("keeps offsets after a character whose lower case is longer (İ)", () => {
+    expect(readMetaTags(`<p>İİİ</p><META property="og:title" content="Kept">`).get("og:title")).toBe("Kept");
+  });
+
   it("allows spaces around the = of an attribute", () => {
     expect(readMetaTags(`<meta property = "og:title"  content =\t'Spaced'>`).get("og:title")).toBe("Spaced");
   });
@@ -159,6 +163,9 @@ describe("readTitleTag", () => {
     ["<title", undefined],
     ["<title>never closed", undefined],
     ["<title>a <b>bold</b> title</title>", undefined],
+    ["<script>x='<title'</script><title>Real</title>", "Real"],
+    ["<title>a <b>b</b></title><title>Second</title>", "Second"],
+    ["İİ<TITLE>After a dotted capital I</TITLE>", "After a dotted capital I"],
   ])("reads %j as %j", (html, title) => {
     expect(readTitleTag(html)).toBe(title);
   });

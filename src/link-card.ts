@@ -136,13 +136,21 @@ function decodeEntities(s: string): string {
 const SPACE = new Set([" ", "\t", "\n", "\r", "\f"]);
 
 /**
+ * A-Z folded to a-z and nothing else, so every offset in the copy is the same offset in
+ * `html` (`toLowerCase` lengthens some characters, `İ` among them, and shifts the rest).
+ */
+function asciiLower(html: string): string {
+  return html.replace(/[A-Z]+/g, (run) => run.toLowerCase());
+}
+
+/**
  * Every `<meta ...>` tag's attributes, read in one forward pass over the page (linear in its
  * length, whatever it holds). A quoted value is consumed whole, so a `>` or attribute-like
  * text inside it is never read as markup; names are lower-cased, and the first of a repeated
  * name wins. An unterminated tag or quote ends the scan: nothing after it can close.
  */
 function metaTagAttributes(html: string): Array<Map<string, string>> {
-  const lower = html.toLowerCase();
+  const lower = asciiLower(html);
   const tags: Array<Map<string, string>> = [];
   const n = html.length;
   let i = 0;
@@ -202,17 +210,22 @@ export function readMetaTags(html: string): Map<string, string> {
   return out;
 }
 
-/** The first `<title>`'s text, found with plain index searches (linear); none if it holds markup. */
+/**
+ * The first `<title>` whose text is plain (no markup before its `</title>`), found with
+ * forward index searches only, so the read is linear however many candidates come first.
+ */
 export function readTitleTag(html: string): string | undefined {
-  const lower = html.toLowerCase();
-  const open = lower.indexOf("<title");
-  if (open === -1) return undefined;
-  const gt = html.indexOf(">", open);
-  if (gt === -1) return undefined;
-  const close = lower.indexOf("</title>", gt);
-  if (close === -1) return undefined;
-  const text = html.slice(gt + 1, close);
-  return text.includes("<") ? undefined : text;
+  const lower = asciiLower(html);
+  let open = lower.indexOf("<title");
+  while (open !== -1) {
+    const gt = html.indexOf(">", open);
+    if (gt === -1) return undefined;
+    const lt = html.indexOf("<", gt + 1);
+    if (lt === -1) return undefined;
+    if (lower.startsWith("</title>", lt)) return html.slice(gt + 1, lt);
+    open = lower.indexOf("<title", lt);
+  }
+  return undefined;
 }
 
 function clip(s: string, max: number): string {
