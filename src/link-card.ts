@@ -218,6 +218,11 @@ export function readTitleTag(html: string): string | undefined {
   const lower = asciiLower(html);
   let open = lower.indexOf("<title");
   while (open !== -1) {
+    const after = html[open + 6];
+    if (after !== undefined && !SPACE.has(after) && after !== ">" && after !== "/") {
+      open = lower.indexOf("<title", open + 6); // `<titlefoo>` is another tag
+      continue;
+    }
     const gt = html.indexOf(">", open);
     if (gt === -1) return undefined;
     const lt = html.indexOf("<", gt + 1);
