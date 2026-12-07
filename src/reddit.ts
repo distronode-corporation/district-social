@@ -315,8 +315,10 @@ const MEDIA_POST_WS_TIMEOUT_MS = 30_000;
  * `_submit_media` has relied on for years (one JSON message, `{type:"success",
  * payload:{redirect}}` or `{type:"failed"}`), not a documented contract.
  *
- * ⛔ Every failure here is a status-0 RedditError, retry.ts's unknown-outcome
- * sentinel: the submit was ACCEPTED, so the post may well exist. withRetry never
+ * ⛔ Every failure whose outcome is unknown (no announcement, an unreadable one,
+ * one that names no post, a timeout) is a status-0 RedditError, retry.ts's
+ * unknown-outcome sentinel: the submit was ACCEPTED, so the post may well exist.
+ * Reddit's own `{type:"failed"}` is the one definite answer, kept at 200. withRetry never
  * repeats it under `rejected-only`, and publishLeg and publish-due mark the leg
  * `failed` rather than `pending`. It was a 200, which kept withRetry away but
  * read as a refusal to the ring, which then posted it again on the next tick.

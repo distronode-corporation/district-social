@@ -93,6 +93,7 @@ describe("QA on a Story", () => {
     const issues = deterministicChecks(draftWith([story("instagram", { firstComment: "link below" })]));
     const hit = issues.find((i) => i.code === "first-comment-unpublished");
     expect(hit?.message).toMatch(/Story takes no comments/);
+    expect(hit?.fix).toMatch(/A Story publishes no text: clear the first comment, or put this copy in a feed render/);
     const feed = deterministicChecks(draftWith([story("instagram", { firstComment: "link", format: undefined })]));
     expect(feed.some((i) => i.code === "first-comment-unpublished")).toBe(false);
   });

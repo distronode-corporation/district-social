@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { isUnknownOutcome } from "../retry.js";
 
 /**
  * Coverage for the youtube.ts vendor client (youtube-transport.ts's "how do
@@ -191,7 +192,11 @@ describe("youtube client", () => {
     it("throws when the upload succeeds but the response body is empty", async () => {
       const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
       fetchMock.mockResolvedValueOnce(sessionResponse(200, UPLOAD_URL)).mockResolvedValueOnce(emptyResponse(201));
-      await expect(insertVideo(uploadInput)).rejects.toThrow(/no video resource body/);
+      const err = await insertVideo(uploadInput).catch((e: unknown) => e);
+      expect((err as Error).message).toMatch(/no video resource body/);
+      // The bytes were accepted, so the video may be live: status 0, an unknown outcome, never a re-send.
+      expect(err).toMatchObject({ status: 0 });
+      expect(isUnknownOutcome(err)).toBe(true);
     });
   });
 

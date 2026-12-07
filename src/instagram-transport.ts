@@ -138,6 +138,8 @@ export const REELS_VIDEO_FORMATS: readonly string[] = ["video/mp4", "video/quick
 
 /** "3 seconds minimum", same reference. The 15-minute maximum is channelRules().maxVideoSec. */
 export const REELS_MIN_SEC = 3;
+/** A Story video's longest run (Content Publishing reference, `media_type=STORIES`). */
+export const STORY_MAX_SEC = 60;
 
 /** Caps concurrent GET /{ig-media-id} lookups during a reconcile sweep — same
  *  reasoning and same figure as pinterest-transport.ts's POST_FACTS_CONCURRENCY:
@@ -595,7 +597,15 @@ async function fetchPermalink(
  */
 function collectStoryMedia(media: MediaAsset[]): { video: MediaAsset | null; image?: InstagramImageSource } {
   const video = collectReelVideo(media);
-  if (video) return { video };
+  if (video) {
+    if (video.durationSec !== undefined && video.durationSec > STORY_MAX_SEC) {
+      throw new PublishPreflightError(
+        `Instagram Stories run at most ${STORY_MAX_SEC}s per video, and ${video.path} runs ${video.durationSec}s. ` +
+          "Trim it, publish it as a Reel instead, or drop Instagram from the targets.",
+      );
+    }
+    return { video };
+  }
   const images = collectImages(media);
   if (images.length !== 1 || media.length !== 1) {
     throw new PublishPreflightError(

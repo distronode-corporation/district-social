@@ -130,6 +130,19 @@ describe("instagram Stories", () => {
     expect(graphRequestMock).not.toHaveBeenCalled();
   });
 
+  it("refuses a Story video over 60 seconds before any Graph call, and takes one at exactly 60", async () => {
+    await expect(instagramTransport.publishNow(input({ media: [clip({ durationSec: 61 })] }))).rejects.toThrow(
+      /Instagram Stories run at most 60s per video/,
+    );
+    expect(graphRequestMock).not.toHaveBeenCalled();
+    // At exactly 60 the preflight passes and the container create is reached.
+    graphRequestMock.mockRejectedValueOnce(new Error("graph reached"));
+    await expect(instagramTransport.publishNow(input({ media: [clip({ durationSec: 60 })] }))).rejects.toThrow(
+      "graph reached",
+    );
+    expect(graphRequestMock).toHaveBeenCalledWith("ig-user-1/media", expect.anything());
+  });
+
   it("refuses a Story video with other media, by the Reel rule, before any Graph call", async () => {
     await expect(instagramTransport.publishNow(input({ media: [clip(), image()] }))).rejects.toThrow(
       PublishPreflightError,

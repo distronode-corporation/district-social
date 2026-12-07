@@ -34,8 +34,9 @@ client and the release assets.
   card built from the page's title, description and image (`src/link-card.ts`). The page is
   fetched through the SSRF guard, and a card that cannot be built leaves the post as it was:
   text with a link.
-- **`social delete <id>`** in the CLI deletes one of your own drafts that is not approved and
-  not published.
+- **`social delete <id>`** in the CLI deletes one of your own drafts while it is still a
+  draft: no approval, no scheduled or published legs and no evidence. Anything else is
+  refused with the API's reason.
 - Network responses are validated field by field. Every client besides Bluesky (X, Reddit,
   Pinterest, LinkedIn, Threads, Facebook, Instagram, TikTok, YouTube, Zernio and Vertex AI)
   reads each field it uses through `src/http/shape.ts` and refuses a missing or mistyped one

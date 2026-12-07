@@ -312,8 +312,13 @@ describe("qa", () => {
     });
 
     it("still flags mixed-media on YouTube without youtubeThumbnail, or with two videos", () => {
-      const media = [video(), image(), video()];
-      for (const extra of [{ mediaIndices: [0, 1] }, { mediaIndices: [0, 1, 2], youtubeThumbnail: true }]) {
+      const media = [video(), image(), video(), image()];
+      for (const extra of [
+        { mediaIndices: [0, 1] },
+        { mediaIndices: [0, 1, 2], youtubeThumbnail: true },
+        // One video and two images: the transport would drop the second image, so it stays a mix.
+        { mediaIndices: [0, 1, 3], youtubeThumbnail: true },
+      ]) {
         const draft = draftWith([render({ platform: "youtube", content: "Film", title: "Film", ...extra })], media);
         const issue = deterministicChecks(draft).find((i) => i.code === "mixed-media");
         expect(issue).toMatchObject({ severity: "fail", platform: "youtube" });

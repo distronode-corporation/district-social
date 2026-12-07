@@ -48,11 +48,35 @@ export interface LinkCard {
   image?: LinkCardImage;
 }
 
+/**
+ * The guard's destination check under the card's deadline: a lookup that outlives it
+ * fails the hop as the abort, and the dispatcher it builds afterwards is destroyed.
+ */
+export async function prepareWithin(url: string, signal: AbortSignal): Promise<Awaited<ReturnType<typeof preparePinnedHttpsFetch>>> {
+  signal.throwIfAborted();
+  const preparing = preparePinnedHttpsFetch(url);
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason instanceof Error ? signal.reason : new Error("link card: aborted"));
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([preparing, aborted]);
+  } catch (err) {
+    if (signal.aborted) {
+      preparing.then((late) => late.dispatcher?.destroy(), () => undefined).catch(() => undefined);
+    }
+    throw err;
+  } finally {
+    signal.removeEventListener("abort", onAbort!);
+  }
+}
+
 /** One guarded GET, following redirects by hand. The caller reads (or cancels) the body. */
 async function guardedGet(start: string, signal: AbortSignal): Promise<{ res: Response; url: string; close: () => Promise<void> }> {
   let url = start;
   for (let hop = 0; ; hop++) {
-    const prepared = await preparePinnedHttpsFetch(url);
+    const prepared = await prepareWithin(url, signal);
     const close = async (): Promise<void> => {
       await prepared.dispatcher?.close();
     };
@@ -98,21 +122,28 @@ async function readBody(
   }
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", nbsp: " " };
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
+/** The named entities above, and every numeric one (`&#233;`, `&#xE9;`) that names a valid code point. */
 function decodeEntities(s: string): string {
-  return s.replace(/&(amp|lt|gt|quot|apos|#39|nbsp);/g, (_, e: string) => ENTITIES[e]);
+  return s.replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#x([0-9a-f]{1,6}));/gi, (whole, name?: string, dec?: string, hex?: string) => {
+    if (name) return ENTITIES[name.toLowerCase()];
+    const code = dec !== undefined ? Number(dec) : parseInt(hex!, 16);
+    return code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : whole;
+  });
 }
 
+/** An attribute's quoted value. The name must follow whitespace, so `data-content` is not `content`. */
 function attr(tag: string, name: string): string | undefined {
-  const m = new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i").exec(tag);
+  const m = new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, "i").exec(tag);
   return m ? (m[2] ?? m[3]) : undefined;
 }
 
 /** `<meta property|name="key" content="...">`, first match per key, attribute order free. */
 export function readMetaTags(html: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+  // A quoted value may hold `>` (`content="A > B"`): consume quotes whole before the closing `>`.
+  for (const [tag] of html.matchAll(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
     const key = (attr(tag, "property") ?? attr(tag, "name"))?.toLowerCase();
     const content = attr(tag, "content");
     if (key && content !== undefined && !out.has(key)) out.set(key, decodeEntities(content).trim());

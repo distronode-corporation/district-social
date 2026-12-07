@@ -14,17 +14,32 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
  * always hands back a pinned undici Agent the caller must close, so a stand-in
  * with a `close` spy is the state it really produces there.
  */
-const closes = vi.hoisted(() => ({ count: 0 }));
+const closes = vi.hoisted(() => ({
+  count: 0,
+  /** When set, the next destination check waits on it (a stalled DNS lookup). */
+  stall: null as Promise<void> | null,
+  /** After a stall: the late check refuses instead of answering. */
+  lateError: false,
+  /** The late dispatcher's destroy rejects. */
+  destroyFails: false,
+  destroyed: 0,
+}));
 vi.mock("../ssrf.js", async (importActual) => {
   const actual = await importActual<typeof import("../ssrf.js")>();
   return {
     ...actual,
     preparePinnedHttpsFetch: async (raw: string) => {
       await actual.preparePinnedHttpsFetch(raw);
+      if (closes.stall) await closes.stall;
+      if (closes.lateError) throw new Error("SSRF guard: late refusal");
       return {
         dispatcher: {
           close: async () => {
             closes.count++;
+          },
+          destroy: async () => {
+            closes.destroyed++;
+            if (closes.destroyFails) throw new Error("socket already gone");
           },
         },
         redirect: "error",
@@ -40,7 +55,7 @@ vi.mock("../bluesky.js", async (importActual) => {
 
 import { buildRichText, createPost, uploadBlob } from "../bluesky.js";
 import { blueskyTransport } from "../bluesky-transport.js";
-import { fetchLinkCard, LINK_CARD_LIMITS, readMetaTags } from "../link-card.js";
+import { fetchLinkCard, LINK_CARD_LIMITS, prepareWithin, readMetaTags } from "../link-card.js";
 
 const fetchMock = (): ReturnType<typeof vi.fn> => fetch as unknown as ReturnType<typeof vi.fn>;
 const buildRichTextMock = buildRichText as unknown as ReturnType<typeof vi.fn>;
@@ -72,6 +87,10 @@ const OG = `<meta property="og:title" content="Launch &amp; learn"><meta propert
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
   closes.count = 0;
+  closes.stall = null;
+  closes.lateError = false;
+  closes.destroyFails = false;
+  closes.destroyed = 0;
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -85,6 +104,76 @@ describe("readMetaTags", () => {
     expect(tags.get("og:title")).toBe("Single");
     expect(tags.has("og:url")).toBe(false);
     expect(tags.size).toBe(2);
+  });
+
+  it("keeps a quoted > inside a value, and does not read data-* attributes as property or content", () => {
+    const tags = readMetaTags(
+      `<meta property="og:title" content="A > B"><meta data-property="og:description" property="og:site_name" data-content="no" content="Site">`,
+    );
+    expect(tags.get("og:title")).toBe("A > B");
+    expect(tags.get("og:site_name")).toBe("Site");
+    expect(tags.has("og:description")).toBe(false);
+  });
+
+  it("decodes numeric entities and the named ones it knows, and leaves the rest as written", () => {
+    const tags = readMetaTags(`<meta name="t" content="Caf&#233; &#xE9; &AMP; &#1114112; &#xD800; &eacute;">`);
+    expect(tags.get("t")).toBe("Café é & &#1114112; &#xD800; &eacute;");
+  });
+});
+
+describe("prepareWithin", () => {
+  it("hands back the destination check when it settles first", async () => {
+    const prepared = await prepareWithin(PAGE, new AbortController().signal);
+    expect(prepared.dispatcher).toBeDefined();
+  });
+
+  it("refuses at once on a signal already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort(new Error("too late"));
+    await expect(prepareWithin(PAGE, controller.signal)).rejects.toThrow("too late");
+  });
+
+  it("fails a stalled lookup at the deadline, then destroys the dispatcher it builds late", async () => {
+    let release!: () => void;
+    closes.stall = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const controller = new AbortController();
+    const pending = prepareWithin(PAGE, controller.signal);
+    controller.abort("timeout");
+    await expect(pending).rejects.toThrow("link card: aborted");
+    release();
+    await vi.waitFor(() => expect(closes.destroyed).toBe(1));
+  });
+
+  it.each([
+    ["a late check that refuses", { lateError: true, destroyFails: false }, 0],
+    ["a late dispatcher whose destroy fails", { lateError: false, destroyFails: true }, 1],
+  ])("ends %s quietly after the deadline", async (_label, flags, destroyed) => {
+    let release!: () => void;
+    closes.stall = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    Object.assign(closes, flags);
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const controller = new AbortController();
+      const pending = prepareWithin(PAGE, controller.signal);
+      controller.abort(new Error("deadline"));
+      await expect(pending).rejects.toThrow("deadline");
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(closes.destroyed).toBe(destroyed);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
+  it("passes a refused destination through unchanged", async () => {
+    await expect(prepareWithin("http://news.example.com/", new AbortController().signal)).rejects.toThrow(/only HTTPS/);
+    expect(closes.destroyed).toBe(0);
   });
 });
 
@@ -286,6 +375,13 @@ describe("bluesky transport link card", () => {
     await publish([LINK_FACETS[0]]);
     expect(createPostMock.mock.calls[0][0]).not.toHaveProperty("external");
     expect(fetchMock()).not.toHaveBeenCalled();
+  });
+
+  it("never fetches a card for a render that selects only a document", async () => {
+    await publish(LINK_FACETS, [{ path: "/a.pdf", type: "document", mimeType: "application/pdf", size: 4, url: "https://cdn.example.com/a.pdf" }]).catch(
+      () => undefined,
+    );
+    expect(fetchMock().mock.calls.map(([u]) => u)).not.toContain(PAGE);
   });
 
   it("never fetches a card for a post carrying images", async () => {

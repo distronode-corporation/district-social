@@ -258,8 +258,8 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
   // The render's language tags ride on the root and on every inline reply: a
   // reply is its own record, and a language feed reads each record's own tag.
   const langs = render.langs?.length ? render.langs : undefined;
-  // A post with media carries the media; only a media-less post gets a card.
-  const external = images.length ? undefined : await linkCard(rootRich.facets);
+  // A post with media carries the media; only a render that selects no media gets a card.
+  const external = media.length ? undefined : await linkCard(rootRich.facets);
   const root = await blueskyCreatePost({
     text: rootRich.text,
     facets: rootRich.facets,

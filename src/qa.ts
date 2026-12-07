@@ -515,7 +515,7 @@ export function deterministicChecks(
     // A YouTube render with `youtubeThumbnail` selects ONE video plus the
     // thumbnail image: the transport uploads only the video and sends the first
     // JPEG/PNG to thumbnails.set, so the image is not post media and is not a mix.
-    const youtubeThumbnailPair = p === "youtube" && r.youtubeThumbnail === true && vids.length === 1;
+    const youtubeThumbnailPair = p === "youtube" && r.youtubeThumbnail === true && vids.length === 1 && imgs.length === 1;
     if (!s.mixedMediaAllowed && imgs.length > 0 && vids.length > 0 && !youtubeThumbnailPair) {
       issues.push({
         severity: "fail",
@@ -690,7 +690,9 @@ export function deterministicChecks(
         message: story
           ? `a ${s.displayName} Story takes no comments, so this first comment never goes out`
           : `${s.displayName} does not publish a first comment, so this text never goes out`,
-        fix: "Move anything that matters into the body, then clear the first comment.",
+        fix: story
+          ? "A Story publishes no text: clear the first comment, or put this copy in a feed render."
+          : "Move anything that matters into the body, then clear the first comment.",
       });
     }
     // A vendor-enforced cap on the NUMBER of links, distinct from the reach
