@@ -618,6 +618,6 @@ describe("reddit analytics", () => {
    * decline it.
    */
   it("declines followerStats rather than inventing a number from karma", () => {
-    expect(redditTransport.followerStats).toBeUndefined();
+    expect(redditTransport.followerStats?.bind(redditTransport)).toBeUndefined();
   });
 });
