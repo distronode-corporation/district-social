@@ -62,7 +62,7 @@ describe("kindOf", () => {
     [Number.NaN, "a non-finite number"],
     [{}, "an object"],
     [true, "a boolean"],
-    [1n, "a bigint"],
+    [BigInt(1), "a bigint"],
   ])("%s is %s", (value, kind) => {
     expect(kindOf(value)).toBe(kind);
   });
@@ -178,7 +178,7 @@ describe("kindOf (from main)", () => {
     [Number.NaN, "a non-finite number"],
     [{ a: 1 }, "an object"],
     [true, "a boolean"],
-    [10n, "a bigint"],
+    [BigInt(10), "a bigint"],
   ])("describes %o as %s", (value, kind) => {
     expect(kindOf(value)).toBe(kind);
   });

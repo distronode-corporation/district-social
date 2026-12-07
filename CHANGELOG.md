@@ -12,6 +12,12 @@ in the version bump, before the tag.
 
 ## [Unreleased]
 
+### Changed
+
+- The Bluesky link pattern reads the bare domain from a positional capture group instead of a
+  named one, and the response-shape tests build their bigint values with `BigInt()` instead of
+  bigint literals, so the sources also compile for an ES2017 target. No behaviour change.
+
 ## [0.2.0] - 2026-12-07
 
 0.2.0 brings in the engine work done since 0.1.0 in the codebase it was extracted from: Stories

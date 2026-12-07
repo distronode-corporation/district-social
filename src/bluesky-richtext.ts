@@ -40,7 +40,7 @@ import type { Facet } from "./bluesky-xrpc.js";
 const TLDS = createRequire(import.meta.url)("tlds") as string[];
 
 const MENTION_REGEX = /(^|\s|\()(@)([a-zA-Z0-9.-]+)(\b)/g;
-const URL_REGEX = /(^|\s|\()((https?:\/\/[\S]+)|((?<domain>[a-z][a-z0-9]*(\.[a-z0-9]+)+)[\S]*))/gim;
+const URL_REGEX = /(^|\s|\()((https?:\/\/[\S]+)|(([a-z][a-z0-9]*(\.[a-z0-9]+)+)[\S]*))/gim;
 const TRAILING_PUNCTUATION_REGEX = /\p{P}+$/gu;
 /**
  * `\ufe0f` emoji modifier
@@ -101,11 +101,13 @@ export function detectFacets(text: string): Facet[] | undefined {
   // links
   while ((match = URL_REGEX.exec(text))) {
     // The pattern's first branch is a link with a scheme (group 3, any case);
-    // the second, a bare domain, which always captures `domain`.
+    // the second, a bare domain, which always captures the domain (group 5).
+    // Positional groups, not a named one: hosts that compile for ES2017 reject
+    // named capture groups.
     const withScheme = match[3] !== undefined;
     let uri = match[2]!;
     if (!withScheme) {
-      if (!isValidDomain(match.groups!.domain!)) continue;
+      if (!isValidDomain(match[5]!)) continue;
       uri = `https://${uri}`;
     }
     const start = text.indexOf(match[2]!, match.index);
