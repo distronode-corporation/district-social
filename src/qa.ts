@@ -402,7 +402,7 @@ export function deterministicChecks(
         severity: "fail",
         platform: p,
         code: "story-unsupported",
-        message: `${s.displayName} has no Story publishing in Social HQ; only Instagram and Facebook do`,
+        message: `${s.displayName} has no Story publishing here; only Instagram and Facebook do`,
         fix: `Remove the story format from the ${s.displayName} version.`,
       });
     } else if (story && (selected.length !== 1 || !selected.some((m) => m!.type === "image" || m!.type === "video"))) {

@@ -85,7 +85,7 @@ async function guardedGet(start: string, signal: AbortSignal): Promise<{ res: Re
       res = await fetch(url, {
         signal,
         redirect: "manual",
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; SocialHQ-LinkCard/1.0)" },
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; district-social-linkcard/1.0)" },
         // Undefined only under NODE_ENV=test (the guard skips DNS), where
         // fetch then uses its global dispatcher.
         dispatcher: prepared.dispatcher,

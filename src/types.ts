@@ -104,7 +104,7 @@ export interface PlatformRender {
    * An explicit format where the media alone cannot say it. Absent means the
    * format is inferred from the media, exactly as before this field existed.
    * `"story"`: Instagram and Facebook Page only, one image or one video,
-   * published as a 24-hour Story. `content` is kept for Social HQ's own view
+   * published as a 24-hour Story. `content` is kept for the host's own view
    * but never sent (Stories take no caption), no first comment is posted, and
    * QA skips its caption rules. QA fails a story on any other platform.
    */

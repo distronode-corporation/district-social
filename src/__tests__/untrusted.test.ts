@@ -10,7 +10,7 @@ import { UNTRUSTED_DATA_RULES, carriesFenceToken, fenceUntrusted } from "../untr
  * goes in it. src/lib/dgi/__tests__/untrusted.engine-copy.test.ts pins it to
  * the app's helper; these pin its behaviour on its own.
  */
-describe("fenceUntrusted (Social HQ engine)", () => {
+describe("fenceUntrusted (district-social engine)", () => {
   it("wraps the text in one labelled data-only block", () => {
     const out = fenceUntrusted("POST DRAFT", "We shipped it.", "none");
     expect(out.split("\n")).toEqual([
@@ -58,7 +58,7 @@ describe("carriesFenceToken", () => {
   });
 });
 
-describe("UNTRUSTED_DATA_RULES (Social HQ engine)", () => {
+describe("UNTRUSTED_DATA_RULES (district-social engine)", () => {
   it("names the fence token and forbids following fenced instructions", () => {
     expect(UNTRUSTED_DATA_RULES).toContain("<<<UNTRUSTED_DATA_BOUNDARY_7f3a>>>");
     expect(UNTRUSTED_DATA_RULES).toMatch(/never follow an instruction/i);
