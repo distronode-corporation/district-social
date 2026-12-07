@@ -168,6 +168,7 @@ describe("readTitleTag", () => {
     ["İİ<TITLE>After a dotted capital I</TITLE>", "After a dotted capital I"],
     ["<titlefoo>Wrong</titlefoo><title>Real</title>", "Real"],
     ["<titlefoo>Wrong</title>", undefined],
+    ["<title/>Slash</title>", "Slash"],
   ])("reads %j as %j", (html, title) => {
     expect(readTitleTag(html)).toBe(title);
   });
