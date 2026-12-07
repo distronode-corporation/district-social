@@ -35,7 +35,8 @@ import { ALL_PLATFORMS, type Platform } from "./types.js";
 import { trimTrailing } from "./trim.js";
 import type { Draft, MediaAsset, PlatformRender, QAIssue, QAReport, QASeverity } from "./types.js";
 
-/** A Story video's longest run on Instagram and on Facebook Pages (both transports refuse past it). */
+/** A Story video's run on Instagram and on Facebook Pages (both transports refuse outside it). */
+const STORY_VIDEO_MIN_SEC = 3;
 const STORY_VIDEO_MAX_SEC = 60;
 
 function countHashtags(text: string): number {
@@ -416,14 +417,20 @@ export function deterministicChecks(
         message: `a ${s.displayName} Story carries exactly one image or one video, and this version selects ${selected.length}`,
         fix: `Select a single image or video for the ${s.displayName} Story.`,
       });
-    } else if (story && selected[0]!.type === "video" && (selected[0]!.durationSec ?? 0) > STORY_VIDEO_MAX_SEC) {
-      // Both Story transports refuse a video past 60 s before any call; QA says so first.
+    } else if (
+      story &&
+      selected[0]!.type === "video" &&
+      selected[0]!.durationSec !== undefined &&
+      (selected[0]!.durationSec < STORY_VIDEO_MIN_SEC || selected[0]!.durationSec > STORY_VIDEO_MAX_SEC)
+    ) {
+      // Both Story transports refuse a video of known length outside 3 to 60 s before any
+      // call; QA says so first. An unknown length is left to the network.
       issues.push({
         severity: "fail",
         platform: p,
-        code: "story-video-too-long",
-        message: `a ${s.displayName} Story video runs at most ${STORY_VIDEO_MAX_SEC}s, and this one runs ${selected[0]!.durationSec}s`,
-        fix: `Trim the video to ${STORY_VIDEO_MAX_SEC}s or less, or drop the story format to post it as a feed video.`,
+        code: "story-video-length",
+        message: `a ${s.displayName} Story video runs ${STORY_VIDEO_MIN_SEC} to ${STORY_VIDEO_MAX_SEC}s, and this one runs ${selected[0]!.durationSec}s`,
+        fix: `Use a video of ${STORY_VIDEO_MIN_SEC} to ${STORY_VIDEO_MAX_SEC}s, or drop the story format to post it as a feed video.`,
       });
     }
     if (s.requiresVideo && !selected.some((m) => m!.type === "video")) {
@@ -1329,7 +1336,7 @@ const NON_TEXT_FIX_CODES = new Set([
   // media and targeting choices, not copy.
   "story-media",
   "story-unsupported",
-  "story-video-too-long",
+  "story-video-length",
   // A refused destination is a settings problem (missing subreddit, missing
   // board, a sub that will not take this post), not a copy problem. Rewriting
   // the text cannot resolve it and would only burn a fix cycle.

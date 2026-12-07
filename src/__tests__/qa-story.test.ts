@@ -98,7 +98,7 @@ describe("QA on a Story", () => {
     expect(feed.some((i) => i.code === "first-comment-unpublished")).toBe(false);
   });
 
-  it.each(["instagram", "facebook"] as const)("fails a %s Story video over 60 s, and passes one at 60 s or of unknown length", (platform) => {
+  it.each(["instagram", "facebook"] as const)("fails a %s Story video under 3 s or over 60 s, and passes 3 s, 60 s and an unknown length", (platform) => {
     const clip = (durationSec?: number): MediaAsset => ({
       path: "clip.mp4",
       type: "video",
@@ -107,14 +107,15 @@ describe("QA on a Story", () => {
       url: "https://cdn.example.com/clip.mp4",
       ...(durationSec === undefined ? {} : { durationSec }),
     });
-    const over = deterministicChecks(draftWith([story(platform)], [clip(61)])).find((i) => i.code === "story-video-too-long");
+    const over = deterministicChecks(draftWith([story(platform)], [clip(61)])).find((i) => i.code === "story-video-length");
     expect(over).toMatchObject({ severity: "fail", platform });
-    expect(over?.message).toMatch(/runs at most 60s, and this one runs 61s/);
-    for (const ok of [clip(60), clip()]) {
-      expect(codes(draftWith([story(platform)], [ok]), platform)).not.toContain("story-video-too-long");
+    expect(over?.message).toMatch(/runs 3 to 60s, and this one runs 61s/);
+    expect(codes(draftWith([story(platform)], [clip(2)]), platform)).toContain("story-video-length");
+    for (const ok of [clip(3), clip(60), clip()]) {
+      expect(codes(draftWith([story(platform)], [ok]), platform)).not.toContain("story-video-length");
     }
     // A feed render of the same 61 s video is not a Story.
-    expect(codes(draftWith([story(platform, { format: undefined })], [clip(61)]), platform)).not.toContain("story-video-too-long");
+    expect(codes(draftWith([story(platform, { format: undefined })], [clip(61)]), platform)).not.toContain("story-video-length");
   });
 
   it("keeps the story findings away from the text rewrite", () => {
@@ -124,7 +125,7 @@ describe("QA on a Story", () => {
       ...deterministicChecks(draftWith([story("facebook", { mediaIndices: [] })])),
       ...deterministicChecks(draftWith([story("instagram")], [long])),
     ].filter((i) => i.code.startsWith("story-"));
-    expect(issues.map((i) => i.code).sort()).toEqual(["story-media", "story-unsupported", "story-video-too-long"]);
+    expect(issues.map((i) => i.code).sort()).toEqual(["story-media", "story-unsupported", "story-video-length"]);
     for (const i of issues) expect(isTextFixable(i)).toBe(false);
   });
 });
