@@ -11,6 +11,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 # Nothing at the top level; the job asks for what it needs.
@@ -18,7 +20,7 @@ permissions: {}
 
 concurrency:
   group: license-check-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   license-check:

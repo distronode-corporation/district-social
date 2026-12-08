@@ -13,6 +13,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: '41 6 * * 1' # weekly, Monday, so a rule added upstream is run against old history
   workflow_dispatch:
@@ -22,7 +24,7 @@ permissions: {}
 
 concurrency:
   group: gitleaks-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   gitleaks:

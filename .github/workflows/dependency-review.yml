@@ -9,6 +9,8 @@ name: Dependency review
 # The whole tree is held to an allowlist by license-check.yml.
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
 
 # Nothing at the top level; the job asks for what it needs.
 permissions: {}
