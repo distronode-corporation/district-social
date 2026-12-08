@@ -7,7 +7,9 @@ name: zizmor
 # Static analysis of these workflows: template injection, over-broad token permissions,
 # credential persistence, cache poisoning on the release path. Two jobs, because SARIF mode
 # suppresses zizmor's exit codes and a fork's pull request cannot upload SARIF:
-#   zizmor        pull requests: annotations, and the job FAILS on a finding. Read-only.
+#   zizmor        pull requests and merge-queue runs: annotations, and the job FAILS on a
+#                 finding. Read-only. It is a required check, so it must report on a queue
+#                 commit too.
 #   zizmor-sarif  push / dispatch: SARIF to code scanning (category `zizmor`), no gate. The
 #                 only job holding `security-events: write`.
 # Suppressions are inline `# zizmor: ignore[...]` comments with a reason.
@@ -15,6 +17,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 # Nothing at the top level; each job asks for what it needs.
@@ -22,11 +26,11 @@ permissions: {}
 
 concurrency:
   group: zizmor-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   zizmor:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -46,7 +50,7 @@ jobs:
           annotations: true
 
   zizmor-sarif:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

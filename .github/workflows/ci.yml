@@ -18,6 +18,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -32,11 +34,11 @@ on:
 # Nothing at the top level; each job asks for what it needs, and nothing here writes.
 permissions: {}
 
-# Only pull requests cancel in flight: a superseded pull request run is waste, a
-# superseded main run is history.
+# Pull requests and merge-queue runs cancel in flight: a superseded pull request run, or
+# the run of a queue entry that left the queue, is waste; a superseded main run is history.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
   lint:
