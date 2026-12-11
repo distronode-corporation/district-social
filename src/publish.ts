@@ -685,8 +685,11 @@ export class PublishPreflightError extends Error {
  * unrecoverable.
  */
 export class PublishNotSentError extends Error {
-  constructor(override readonly cause: unknown) {
+  override readonly cause: unknown;
+
+  constructor(cause: unknown) {
     super(getErrorMessage(cause));
+    this.cause = cause;
     this.name = "PublishNotSentError";
   }
 }

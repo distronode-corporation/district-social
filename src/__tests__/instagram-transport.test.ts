@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the shared Meta client,
 // so it is tested against a mocked `graphRequest`/`metaCredentials` —
@@ -24,8 +24,8 @@ import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 
-const graphRequestMock = graphRequest as unknown as ReturnType<typeof vi.fn>;
-const metaCredentialsMock = metaCredentials as unknown as ReturnType<typeof vi.fn>;
+const graphRequestMock = graphRequest as unknown as Mock;
+const metaCredentialsMock = metaCredentials as unknown as Mock;
 
 const CREDS = { appSecret: "app-secret-xyz", pageToken: "page-token-abc", pageId: "page-1", igUserId: "ig-user-1" };
 

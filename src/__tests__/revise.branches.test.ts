@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 /**
  * The repair pass on inputs it did not expect.
@@ -38,7 +38,7 @@ import { applyMechanicalFixes, reviseRenders } from "../revise.js";
 import type { Draft, MediaAsset, Platform, PlatformRender, QAIssue } from "../types.js";
 
 const MB = 1024 * 1024;
-const genJsonMock = genJson as unknown as ReturnType<typeof vi.fn>;
+const genJsonMock = genJson as unknown as Mock;
 
 function draftWith(
   renders: PlatformRender[],

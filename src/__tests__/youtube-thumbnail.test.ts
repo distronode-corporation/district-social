@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 /**
  * The custom thumbnail (thumbnails.set) and the synthetic-media disclosure
@@ -30,7 +30,7 @@ const UNVERIFIED_BODY = JSON.stringify({
   },
 });
 
-const fetchMock = (): ReturnType<typeof vi.fn> => fetch as unknown as ReturnType<typeof vi.fn>;
+const fetchMock = (): Mock => fetch as unknown as Mock;
 
 function video(overrides: Partial<MediaAsset> = {}): MediaAsset {
   return { path: "/c.mp4", type: "video", mimeType: "video/mp4", size: 4, url: "https://cdn.example.com/c.mp4", ...overrides };
@@ -66,7 +66,7 @@ function routeFetch(thumb: () => Response): void {
 
 function initBody(): { status: Record<string, unknown> } {
   const call = fetchMock().mock.calls.find(([u]) => String(u).includes("uploadType=resumable"));
-  return JSON.parse(call![1].body as string);
+  return JSON.parse(call![1].body as string) as { status: Record<string, unknown> };
 }
 
 function thumbCalls(): unknown[][] {

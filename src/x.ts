@@ -55,20 +55,27 @@ const MEDIA_STATUS_MAX_ATTEMPTS = 5;
 const MEDIA_STATUS_INTERVAL_MS = 2000;
 
 export class XError extends Error {
-  constructor(
-    public status: number,
-    public body: string,
-    method: string,
-    path: string,
-    /**
+  public status: number;
+  public body: string;
+  /**
      * The vendor's raw `Retry-After` header, verbatim and unparsed — see
      * `RetryAfterCarrier` in retry.ts, which owns the grammar. Null on every
      * error that did not come from a real HTTP response (timeouts, missing
      * token), because those carry no vendor instruction at all.
      */
-    public retryAfter: string | null = null,
+  public retryAfter: string | null;
+
+  constructor(
+    status: number,
+    body: string,
+    method: string,
+    path: string,
+    retryAfter: string | null = null,
   ) {
     super(`X ${method} ${path} -> ${status}: ${body.slice(0, 500)}`);
+    this.status = status;
+    this.body = body;
+    this.retryAfter = retryAfter;
   }
 }
 

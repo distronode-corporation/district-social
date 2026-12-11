@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { isUnknownOutcome } from "../retry.js";
 
 /**
@@ -73,18 +73,18 @@ describe("youtube client", () => {
     it("calls the resolver fresh on every request rather than caching it", async () => {
       const resolver = vi.fn(async () => TOKEN);
       setYouTubeTokenResolver(resolver);
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, { items: [] }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, { items: [] }));
       await getVideos(["v1"]);
       await getVideos(["v2"]);
       expect(resolver).toHaveBeenCalledTimes(2);
     });
 
     it("sends the token as a Bearer header", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { items: [{ id: "v1" }] }),
       );
       await getVideos(["v1"]);
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0];
       expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
     });
   });
@@ -101,7 +101,7 @@ describe("youtube client", () => {
     };
 
     it("opens a resumable session, PUTs the bytes to the Location URL, and returns the created video", async () => {
-      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const fetchMock = fetch as unknown as Mock;
       fetchMock
         .mockResolvedValueOnce(sessionResponse(200, `${UPLOAD_URL}?upload_id=abc123`))
         .mockResolvedValueOnce(
@@ -141,7 +141,7 @@ describe("youtube client", () => {
     });
 
     it("omits empty description/tags from the metadata body rather than sending blanks", async () => {
-      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const fetchMock = fetch as unknown as Mock;
       fetchMock
         .mockResolvedValueOnce(sessionResponse(200, UPLOAD_URL))
         .mockResolvedValueOnce(jsonResponse(201, { id: "vid-2" }));
@@ -162,19 +162,19 @@ describe("youtube client", () => {
     });
 
     it("throws a YouTubeError when the session-open POST fails", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(401, { error: { message: "invalid credentials" } }),
       );
       await expect(insertVideo(uploadInput)).rejects.toMatchObject({ status: 401 });
     });
 
     it("throws when the session response carries no Location header", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(sessionResponse(200, null));
+      (fetch as unknown as Mock).mockResolvedValue(sessionResponse(200, null));
       await expect(insertVideo(uploadInput)).rejects.toThrow(/no Location header/);
     });
 
     it("throws a clear error on a 308 Resume Incomplete rather than reporting success", async () => {
-      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const fetchMock = fetch as unknown as Mock;
       fetchMock
         .mockResolvedValueOnce(sessionResponse(200, UPLOAD_URL))
         .mockResolvedValueOnce(emptyResponse(308));
@@ -182,7 +182,7 @@ describe("youtube client", () => {
     });
 
     it("throws a YouTubeError when the byte PUT itself fails", async () => {
-      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const fetchMock = fetch as unknown as Mock;
       fetchMock
         .mockResolvedValueOnce(sessionResponse(200, UPLOAD_URL))
         .mockResolvedValueOnce(jsonResponse(500, { error: { message: "internal error" } }));
@@ -190,7 +190,7 @@ describe("youtube client", () => {
     });
 
     it("throws when the upload succeeds but the response body is empty", async () => {
-      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const fetchMock = fetch as unknown as Mock;
       fetchMock.mockResolvedValueOnce(sessionResponse(200, UPLOAD_URL)).mockResolvedValueOnce(emptyResponse(201));
       const err = await insertVideo(uploadInput).catch((e: unknown) => e);
       expect((err as Error).message).toMatch(/no video resource body/);
@@ -208,23 +208,23 @@ describe("youtube client", () => {
     });
 
     it("requests part=id and a comma-joined id list, mapping items to YouTubeVideo", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { items: [{ id: "v1" }, { id: "v2" }] }),
       );
       const videos = await getVideos(["v1", "v2"]);
       expect(videos).toEqual([{ id: "v1" }, { id: "v2" }]);
-      const [url] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe("https://www.googleapis.com/youtube/v3/videos?part=id&id=v1%2Cv2");
     });
 
     it("returns an empty array (not a throw) when the vendor reports zero items", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, { items: [] }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, { items: [] }));
       const videos = await getVideos(["gone"]);
       expect(videos).toEqual([]);
     });
 
     it("throws a YouTubeError when the lookup itself fails", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(500, { error: { message: "internal error" } }),
       );
       await expect(getVideos(["v1"])).rejects.toBeInstanceOf(YouTubeError);
@@ -233,15 +233,15 @@ describe("youtube client", () => {
 
   describe("deleteVideo", () => {
     it("resolves on a 204 with no body", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(emptyResponse(204));
+      (fetch as unknown as Mock).mockResolvedValue(emptyResponse(204));
       await expect(deleteVideo("vid-1")).resolves.toBeUndefined();
-      const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe("https://www.googleapis.com/youtube/v3/videos?id=vid-1");
       expect(init.method).toBe("DELETE");
     });
 
     it("throws a YouTubeError with status 404 for a missing video, detectable via isYouTubeNotFound", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(404, { error: { message: "videoNotFound" } }),
       );
       let caught: unknown;
@@ -255,7 +255,7 @@ describe("youtube client", () => {
     });
 
     it("does not classify a non-404 failure as not-found", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(401, { error: { message: "token expired" } }),
       );
       let caught: unknown;
@@ -270,22 +270,22 @@ describe("youtube client", () => {
 
   describe("getMyChannel", () => {
     it("returns the authenticated user's channel id and title", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { items: [{ id: "chan-1", snippet: { title: "Acme" } }] }),
       );
       const channel = await getMyChannel();
       expect(channel).toEqual({ id: "chan-1", title: "Acme" });
-      const [url] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true");
     });
 
     it("throws when mine=true returns zero channels", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, { items: [] }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, { items: [] }));
       await expect(getMyChannel()).rejects.toThrow(/no channel found/);
     });
 
     it("rejects with a YouTubeError on a vendor failure", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(401, { error: { message: "invalid token" } }),
       );
       await expect(getMyChannel()).rejects.toBeInstanceOf(YouTubeError);

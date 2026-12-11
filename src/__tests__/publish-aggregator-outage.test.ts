@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * The regression suite for an aggregator that starts answering 401 to
@@ -43,7 +43,7 @@ import { registerAggregator, registerTransport, resetTransports } from "../trans
 import type { Aggregator, DirectTransport } from "../transport.js";
 import type { Draft, MediaAsset } from "../types.js";
 
-const ensureUploadedMock = ensureUploaded as unknown as ReturnType<typeof vi.fn>;
+const ensureUploadedMock = ensureUploaded as unknown as Mock;
 
 const publishNow = vi.fn(async () => ({ ref: "at://post/1" }));
 
@@ -200,7 +200,7 @@ describe("PublishNotSentError", () => {
     // the first vendor call, and it depends on a host that can be down on its
     // own.
     ensureUploadedMock.mockRejectedValueOnce(new Error("asset upload failed"));
-    const err = await publishDraft(blueskyDraft(), { now: true }).catch((e) => e);
+    const err = await publishDraft(blueskyDraft(), { now: true }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PublishNotSentError);
     expect((err as PublishNotSentError).cause).toBeInstanceOf(Error);
     expect(publishNow).not.toHaveBeenCalled();
@@ -211,7 +211,7 @@ describe("PublishNotSentError", () => {
     // message used to come from rendered this case as "[object Object]".
     const cause = { message: "asset bucket unreachable", code: "ECONNRESET" };
     ensureUploadedMock.mockRejectedValueOnce(cause);
-    const err = await publishDraft(blueskyDraft(), { now: true }).catch((e) => e);
+    const err = await publishDraft(blueskyDraft(), { now: true }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PublishNotSentError);
     expect((err as PublishNotSentError).message).toBe("asset bucket unreachable");
     expect((err as PublishNotSentError).cause).toBe(cause);
@@ -231,7 +231,7 @@ describe("PublishNotSentError", () => {
     // Preflight refusals carry an operator-readable message and already have a
     // caller contract; wrapping them would swallow it.
     const d = blueskyDraft({ providerPostId: "already-sent" });
-    const err = await publishDraft(d, { now: true }).catch((e) => e);
+    const err = await publishDraft(d, { now: true }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PublishPreflightError);
     expect(err).not.toBeInstanceOf(PublishNotSentError);
   });

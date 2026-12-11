@@ -46,11 +46,6 @@ export default tseslint.config(
     // Off in tests only (they pass on the sources): also on the tracking list.
     files: ["**/__tests__/**/*.ts", "**/*.test.ts"],
     rules: {
-      "@typescript-eslint/no-base-to-string": "off",
-      "@typescript-eslint/no-misused-promises": "off",
-      "@typescript-eslint/no-unsafe-call": "off",
-      "@typescript-eslint/no-unsafe-return": "off",
-      "@typescript-eslint/only-throw-error": "off",
     },
   },
 );

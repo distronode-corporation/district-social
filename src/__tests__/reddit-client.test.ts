@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { isUnknownOutcome } from "../retry.js";
 import { ResponseShapeError } from "../http/shape.js";
 import { setEngineDeployment } from "../settings.js";
@@ -20,6 +20,7 @@ import {
   getLinkFlair,
   getMe,
 } from "../reddit.js";
+import { rejectionOf } from "./helpers/rejection.js";
 
 /**
  * Reddit coverage at the vendor-client layer. This is FIRST-TIME ENABLEMENT
@@ -47,7 +48,7 @@ function textResponse(status: number, body: string): Response {
 }
 
 function fetchMock() {
-  return fetch as unknown as ReturnType<typeof vi.fn>;
+  return fetch as unknown as Mock;
 }
 
 const TOKEN = "test-access-token";
@@ -181,7 +182,7 @@ describe("reddit client", () => {
     it("⛔ an empty-body 2xx is status 0 (the post may be live), never a TypeError", async () => {
       fetchMock().mockResolvedValue(textResponse(200, ""));
 
-      const err = await submitPost({ subreddit: "test", title: "t", kind: "self" }).catch((e: unknown) => e);
+      const err = await rejectionOf(submitPost({ subreddit: "test", title: "t", kind: "self" }), ResponseShapeError);
 
       // The response reader refuses the missing body: a ResponseShapeError, which
       // retry.ts counts as an unknown outcome (see src/http/shape.ts).
@@ -218,7 +219,7 @@ describe("reddit client", () => {
           json: { errors: [["SUBREDDIT_NOEXIST", "that subreddit doesn't exist", "sr"]], data: {} },
         }),
       );
-      const err = await submitPost({ subreddit: "doesnotexist", title: "t", kind: "self" }).catch((e) => e);
+      const err = await rejectionOf(submitPost({ subreddit: "doesnotexist", title: "t", kind: "self" }), RedditApiError);
       expect(err).toBeInstanceOf(RedditApiError);
       expect(err).toBeInstanceOf(RedditError);
       expect(err.errors).toEqual([{ code: "SUBREDDIT_NOEXIST", message: "that subreddit doesn't exist", field: "sr" }]);
@@ -227,7 +228,7 @@ describe("reddit client", () => {
 
     it("throws a RedditError (not RedditApiError) for a 200 with no errors but no usable id either", async () => {
       fetchMock().mockResolvedValue(jsonResponse(200, { json: { errors: [], data: {} } }));
-      const err = await submitPost({ subreddit: "test", title: "t", kind: "self" }).catch((e) => e);
+      const err = await rejectionOf(submitPost({ subreddit: "test", title: "t", kind: "self" }), RedditError);
       expect(err).toBeInstanceOf(RedditError);
       expect(err).not.toBeInstanceOf(RedditApiError);
       expect(err.message).toMatch(/no usable post id/);

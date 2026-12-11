@@ -35,19 +35,30 @@
 export class ResponseShapeError extends Error {
   override readonly name = "ResponseShapeError";
 
+  /** The vendor, as the client names it in its own errors ("x", "reddit"). */
+  readonly vendor: string;
+  /** What the response was for ("POST /tweets"). */
+  readonly operation: string;
+  /** Where in the response the problem is (`data.id`, `items[2].title`). */
+  readonly path: string;
+  /** What the client needed there ("a non-empty string"). */
+  readonly expected: string;
+  /** What was there, as a kind of value ("a number", "missing"). */
+  readonly got: string;
+
   constructor(
-    /** The vendor, as the client names it in its own errors ("x", "reddit"). */
-    readonly vendor: string,
-    /** What the response was for ("POST /tweets"). */
-    readonly operation: string,
-    /** Where in the response the problem is (`data.id`, `items[2].title`). */
-    readonly path: string,
-    /** What the client needed there ("a non-empty string"). */
-    readonly expected: string,
-    /** What was there, as a kind of value ("a number", "missing"). */
-    readonly got: string,
+    vendor: string,
+    operation: string,
+    path: string,
+    expected: string,
+    got: string,
   ) {
     super(`${vendor} ${operation}: unexpected response shape at ${path}: expected ${expected}, got ${got}`);
+    this.vendor = vendor;
+    this.operation = operation;
+    this.path = path;
+    this.expected = expected;
+    this.got = got;
   }
 }
 

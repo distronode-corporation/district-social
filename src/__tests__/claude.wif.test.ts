@@ -104,7 +104,7 @@ beforeEach(async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
-      const url = String(input);
+      const url = String(input as string | URL);
       seen.push({ url, headers: new Headers(init.headers) });
       return answer(url);
     }),

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 import { isUnknownOutcome } from "../retry.js";
 import { createHmac } from "node:crypto";
 
@@ -35,6 +35,7 @@ import {
   getUserInsights,
 } from "../threads.js";
 import { appsecretProof } from "../meta-graph.js";
+import { rejectionOf } from "./helpers/rejection.js";
 
 const TOKEN = "threads-user-token-abc";
 const SECRET = "threads-app-secret-xyz";
@@ -44,7 +45,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 
 beforeEach(() => {
   fetchMock = vi.fn(async () => jsonResponse({ id: "123" }));
@@ -81,7 +82,7 @@ describe("request plumbing (via createContainer)", () => {
     await createContainer({ mediaType: "TEXT", text: "hello" });
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).not.toContain("appsecret_proof");
-    const body = new URLSearchParams(String((init as RequestInit).body));
+    const body = new URLSearchParams(String((init as RequestInit).body as string | URLSearchParams));
     expect(body.get("appsecret_proof")).toBe(appsecretProof(TOKEN, SECRET));
     expect(body.get("access_token")).toBe(TOKEN);
     expect(body.get("media_type")).toBe("TEXT");
@@ -98,7 +99,7 @@ describe("request plumbing (via createContainer)", () => {
 
   it("omits undefined params instead of sending the string 'undefined'", async () => {
     await createContainer({ mediaType: "TEXT", text: "hello" });
-    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body as string | URLSearchParams));
     expect(body.has("image_url")).toBe(false);
     expect(body.has("reply_to_id")).toBe(false);
     expect(body.has("is_carousel_item")).toBe(false);
@@ -121,7 +122,7 @@ describe("request plumbing (via createContainer)", () => {
 
   it("turns a non-JSON body into a status-shaped error rather than throwing SyntaxError", async () => {
     fetchMock.mockResolvedValueOnce(new Response("<html>502 Bad Gateway</html>", { status: 502 }));
-    const err = await createContainer({ mediaType: "TEXT", text: "x" }).catch((e) => e);
+    const err = await rejectionOf(createContainer({ mediaType: "TEXT", text: "x" }), ThreadsError);
     expect(err).toBeInstanceOf(ThreadsError);
     expect(err.status).toBe(502);
     expect(err.retryable).toBe(true);
@@ -129,7 +130,7 @@ describe("request plumbing (via createContainer)", () => {
 
   it("makes a non-JSON 2xx an unknown outcome, never a refusal carrying the 200", async () => {
     fetchMock.mockResolvedValueOnce(new Response("<html>ok</html>", { status: 200 }));
-    const err = await createContainer({ mediaType: "TEXT", text: "x" }).catch((e) => e);
+    const err = await rejectionOf(createContainer({ mediaType: "TEXT", text: "x" }), ThreadsError);
     // ⛔ A 2xx that is not JSON was PERFORMED: on a create the post may be live, so it is an
     // unknown outcome (status 0), never a refusal the ring re-sends (round 9 item 1).
     expect(err.status).toBe(0);
@@ -147,7 +148,7 @@ describe("createContainer", () => {
   it("builds an IMAGE container with image_url", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ id: "container-2" }));
     await createContainer({ mediaType: "IMAGE", imageUrl: "https://cdn.example.com/card.png", text: "caption" });
-    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body as string | URLSearchParams));
     expect(body.get("media_type")).toBe("IMAGE");
     expect(body.get("image_url")).toBe("https://cdn.example.com/card.png");
   });
@@ -160,7 +161,7 @@ describe("createContainer", () => {
       text: "caption",
       altText: "a phone answering itself",
     });
-    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body as string | URLSearchParams));
     expect(body.get("media_type")).toBe("VIDEO");
     expect(body.get("video_url")).toBe("https://media.example.com/clip.mp4");
     expect(body.get("alt_text")).toBe("a phone answering itself");
@@ -170,21 +171,21 @@ describe("createContainer", () => {
   it("builds a CAROUSEL container with comma-joined children", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ id: "carousel-1" }));
     await createContainer({ mediaType: "CAROUSEL", children: ["c1", "c2", "c3"] });
-    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body as string | URLSearchParams));
     expect(body.get("children")).toBe("c1,c2,c3");
   });
 
   it("sets reply_to_id when replying, using the exact vendor parameter name", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ id: "reply-1" }));
     await createContainer({ mediaType: "TEXT", text: "a reply", replyToId: "root-123" });
-    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body as string | URLSearchParams));
     expect(body.get("reply_to_id")).toBe("root-123");
   });
 
   it("marks a carousel child with is_carousel_item=true", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ id: "child-1" }));
     await createContainer({ mediaType: "IMAGE", imageUrl: "https://cdn.example.com/a.png", isCarouselItem: true });
-    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body as string | URLSearchParams));
     expect(body.get("is_carousel_item")).toBe("true");
   });
 
@@ -201,7 +202,7 @@ describe("publishContainer", () => {
     expect(ref).toEqual({ id: "published-1" });
     const url = String(fetchMock.mock.calls[0][0]);
     expect(url).toContain(`/${USER_ID}/threads_publish`);
-    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body as string | URLSearchParams));
     expect(body.get("creation_id")).toBe("container-1");
   });
 });

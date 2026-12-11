@@ -188,7 +188,7 @@ describe("submitPost optional flags", () => {
       resubmit: true,
     });
 
-    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body));
+    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body as string | URLSearchParams));
     expect(body.get("nsfw")).toBe("true");
     expect(body.get("sendreplies")).toBe("false");
     expect(body.get("resubmit")).toBe("true");
@@ -199,7 +199,7 @@ describe("submitPost optional flags", () => {
 
     await submitPost({ subreddit: "test", kind: "self", title: "hi", text: "body" });
 
-    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body));
+    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body as string | URLSearchParams));
     expect(body.has("nsfw")).toBe(false);
     expect(body.has("sendreplies")).toBe(false);
     expect(body.has("resubmit")).toBe(false);
@@ -210,7 +210,7 @@ describe("submitPost optional flags", () => {
 
     await submitPost({ subreddit: "test", kind: "self", title: "title only", text: "" });
 
-    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body));
+    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body as string | URLSearchParams));
     expect(body.has("text")).toBe(false);
   });
 
@@ -450,7 +450,7 @@ describe("uploadMediaAsset", () => {
 
     const result = await uploadMediaAsset(bytes, "card.jpg", "image/jpeg");
 
-    const leaseBody = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body));
+    const leaseBody = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body as string | URLSearchParams));
     expect(leaseBody.get("filepath")).toBe("card.jpg");
     expect(leaseBody.get("mimetype")).toBe("image/jpeg");
     expect(result).toEqual({ url: "https://bucket.s3.amazonaws.com/media/xyz.jpg", assetId: "asset-1" });

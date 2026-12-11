@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { isUnknownOutcome } from "../retry.js";
 import { ResponseShapeError } from "../http/shape.js";
 
@@ -69,11 +69,11 @@ describe("x client", () => {
     });
 
     it("sends the bearer token on every call", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { data: { id: "1", username: "examplebrand" } }),
       );
       await getMe();
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0];
       expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
     });
 
@@ -84,7 +84,7 @@ describe("x client", () => {
      * linkedin.ts's org urn, there is nothing here to invalidate.
      */
     it("calls the resolver fresh on every request rather than memoising the token", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { data: { id: "1", username: "examplebrand" } }),
       );
       let calls = 0;
@@ -97,8 +97,8 @@ describe("x client", () => {
       await getMe();
 
       expect(calls).toBe(2);
-      const first = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1];
-      const second = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[1][1];
+      const first = (fetch as unknown as Mock).mock.calls[0][1];
+      const second = (fetch as unknown as Mock).mock.calls[1][1];
       expect((first.headers as Record<string, string>).Authorization).toBe("Bearer token-1");
       expect((second.headers as Record<string, string>).Authorization).toBe("Bearer token-2");
     });
@@ -106,51 +106,51 @@ describe("x client", () => {
 
   describe("createTweet", () => {
     it("sends just text for a plain root tweet and parses the returned id/text", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(201, { data: { id: "1700000000000000000", text: "hello from Acme" }, errors: [] }),
       );
 
       const result = await createTweet({ text: "hello from Acme" });
       expect(result).toEqual({ id: "1700000000000000000", text: "hello from Acme" });
 
-      const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe("https://api.x.com/2/tweets");
       expect(init.method).toBe("POST");
       expect(JSON.parse(init.body as string)).toEqual({ text: "hello from Acme" });
     });
 
     it("sends reply.in_reply_to_tweet_id when replying", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(201, { data: { id: "2", text: "a reply" } }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(201, { data: { id: "2", text: "a reply" } }));
 
       await createTweet({ text: "a reply", inReplyToTweetId: "1" });
 
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0];
       const body = JSON.parse(init.body as string);
       expect(body.reply).toEqual({ in_reply_to_tweet_id: "1" });
     });
 
     it("sends media.media_ids when images are attached", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(201, { data: { id: "3", text: "with images" } }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(201, { data: { id: "3", text: "with images" } }));
 
       await createTweet({ text: "with images", mediaIds: ["m1", "m2"] });
 
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0];
       const body = JSON.parse(init.body as string);
       expect(body.media).toEqual({ media_ids: ["m1", "m2"] });
     });
 
     it("sends reply_settings only when explicitly given, never invents 'everyone' (not a valid enum value)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(201, { data: { id: "4", text: "t" } }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(201, { data: { id: "4", text: "t" } }));
 
       await createTweet({ text: "t", replySettings: "following" });
 
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0];
       const body = JSON.parse(init.body as string);
       expect(body.reply_settings).toBe("following");
     });
 
     it("throws when the response carries no id", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(201, { data: {} }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(201, { data: {} }));
       await expect(createTweet({ text: "orphaned" })).rejects.toThrow(/no id was returned/);
     });
 
@@ -161,7 +161,7 @@ describe("x client", () => {
      * leg went back to pending and the ring tweeted it again.
      */
     it("⛔ an empty-body 2xx is status 0 (the tweet may be live), never a TypeError", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(emptyResponse(201));
+      (fetch as unknown as Mock).mockResolvedValue(emptyResponse(201));
 
       const err = await createTweet({ text: "landed, unreadable" }).catch((e: unknown) => e);
 
@@ -172,22 +172,22 @@ describe("x client", () => {
     });
 
     it("wraps a vendor rejection in an XError", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(422, { title: "Invalid Request" }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(422, { title: "Invalid Request" }));
       await expect(createTweet({ text: "x".repeat(1000) })).rejects.toBeInstanceOf(XError);
     });
   });
 
   describe("deleteTweet", () => {
     it("DELETEs the tweet by id", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, { data: { deleted: true } }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, { data: { deleted: true } }));
       await expect(deleteTweet("123")).resolves.toBeUndefined();
-      const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe("https://api.x.com/2/tweets/123");
       expect(init.method).toBe("DELETE");
     });
 
     it("passes a genuine 404 through as an XError (idempotency is the transport's job)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(404, { type: "https://api.twitter.com/2/problems/resource-not-found", title: "Not Found Error" }),
       );
       await expect(deleteTweet("gone")).rejects.toThrow(XError);
@@ -216,16 +216,16 @@ describe("x client", () => {
     });
 
     it("builds a comma-separated ids query param (each id individually encoded, the join comma left as the literal separator)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, { data: [{ id: "1", text: "a" }] }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, { data: [{ id: "1", text: "a" }] }));
 
       await getTweetsBatch(["1", "2", "3"]);
 
-      const [url] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe("https://api.x.com/2/tweets?ids=1,2,3");
     });
 
     it("returns both found posts and resource-not-found errors", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, {
           data: [{ id: "1", text: "still here" }],
           errors: [
@@ -253,19 +253,19 @@ describe("x client", () => {
 
     /** Reads segment_index off each APPEND call's multipart body. */
     function appendSegments(): string[] {
-      const calls = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls;
+      const calls = (fetch as unknown as Mock).mock.calls;
       return calls
         .map((c) => (c[1] as RequestInit | undefined)?.body)
         .filter((b): b is FormData => b instanceof FormData)
         .filter((f) => f.get("command") === "APPEND")
-        .map((f) => String(f.get("segment_index")));
+        .map((f) => f.get("segment_index") as string);
     }
 
     it("splits a payload larger than one chunk into ordered sequential segments", async () => {
       // ⚠️ This is the gap that made video unsendable: a single APPEND is
       // correct for a <=5MB image and silently truncates anything bigger.
       const nineMB = new Uint8Array(9 * 1024 * 1024) as Uint8Array<ArrayBuffer>;
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(initResponse("vid-1"))
         .mockResolvedValueOnce(emptyResponse(204))
         .mockResolvedValueOnce(emptyResponse(204))
@@ -281,7 +281,7 @@ describe("x client", () => {
 
     it("still sends exactly one segment for a small asset", async () => {
       const small = new Uint8Array(1024) as Uint8Array<ArrayBuffer>;
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(initResponse("img-1"))
         .mockResolvedValueOnce(emptyResponse(204))
         .mockResolvedValueOnce(jsonResponse(200, { data: { id: "img-1" } }));
@@ -292,20 +292,20 @@ describe("x client", () => {
 
     it("sends the media_category it was given, which changes X's processing path", async () => {
       const small = new Uint8Array(8) as Uint8Array<ArrayBuffer>;
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(initResponse("gif-1"))
         .mockResolvedValueOnce(emptyResponse(204))
         .mockResolvedValueOnce(jsonResponse(200, { data: { id: "gif-1" } }));
 
       await uploadMedia(small, "image/gif", "tweet_gif");
 
-      const init = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit;
+      const init = (fetch as unknown as Mock).mock.calls[0][1] as RequestInit;
       expect((init.body as FormData).get("media_category")).toBe("tweet_gif");
     });
 
     it("refuses a zero-byte asset rather than finalizing an empty media id", async () => {
       const empty = new Uint8Array(0) as Uint8Array<ArrayBuffer>;
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(initResponse("empty-1"));
+      (fetch as unknown as Mock).mockResolvedValueOnce(initResponse("empty-1"));
       // Without this guard the loop sends NO append, FINALIZE succeeds, and the
       // returned id fails only later when attached to a post.
       await expect(uploadMedia(empty, "image/png", "tweet_image")).rejects.toThrow(/zero-byte/);
@@ -318,7 +318,7 @@ describe("x client", () => {
     }
 
     it("runs INIT -> APPEND -> FINALIZE and returns the media id from INIT", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(initResponse("media-1")) // INIT
         .mockResolvedValueOnce(emptyResponse(200)) // APPEND
         .mockResolvedValueOnce(jsonResponse(200, { data: { id: "media-1" } })); // FINALIZE, no processing_info
@@ -329,7 +329,7 @@ describe("x client", () => {
       expect(mediaId).toBe("media-1");
       expect(fetch).toHaveBeenCalledTimes(3);
 
-      const [initUrl, initInit] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [initUrl, initInit] = (fetch as unknown as Mock).mock.calls[0];
       expect(initUrl).toBe("https://api.x.com/2/media/upload");
       const initForm = initInit.body as FormData;
       expect(initForm.get("command")).toBe("INIT");
@@ -339,21 +339,21 @@ describe("x client", () => {
       // multipart/form-data: fetch sets the Content-Type/boundary itself.
       expect(initInit.headers as Record<string, string>).not.toHaveProperty("Content-Type");
 
-      const [, appendInit] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[1];
+      const [, appendInit] = (fetch as unknown as Mock).mock.calls[1];
       const appendForm = appendInit.body as FormData;
       expect(appendForm.get("command")).toBe("APPEND");
       expect(appendForm.get("media_id")).toBe("media-1");
       expect(appendForm.get("segment_index")).toBe("0");
       expect(appendForm.get("media")).toBeInstanceOf(Blob);
 
-      const [, finalizeInit] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[2];
+      const [, finalizeInit] = (fetch as unknown as Mock).mock.calls[2];
       const finalizeForm = finalizeInit.body as FormData;
       expect(finalizeForm.get("command")).toBe("FINALIZE");
       expect(finalizeForm.get("media_id")).toBe("media-1");
     });
 
     it("polls STATUS until processing succeeds when FINALIZE returns a pending processing_info", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(initResponse("media-2")) // INIT
         .mockResolvedValueOnce(emptyResponse(200)) // APPEND
         .mockResolvedValueOnce(jsonResponse(200, { data: { id: "media-2", processing_info: { state: "pending", check_after_secs: 0 } } })) // FINALIZE
@@ -362,13 +362,13 @@ describe("x client", () => {
       const mediaId = await uploadImage(new Uint8Array([9]) as Uint8Array<ArrayBuffer>, "image/jpeg");
       expect(mediaId).toBe("media-2");
 
-      const [statusUrl, statusInit] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[3];
+      const [statusUrl, statusInit] = (fetch as unknown as Mock).mock.calls[3];
       expect(statusUrl).toBe("https://api.x.com/2/media/upload?command=STATUS&media_id=media-2");
       expect(statusInit.method).toBe("GET");
     });
 
     it("throws when processing_info reports a failure", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(initResponse("media-3"))
         .mockResolvedValueOnce(emptyResponse(200))
         .mockResolvedValueOnce(
@@ -379,7 +379,7 @@ describe("x client", () => {
     });
 
     it("gives up rather than looping forever when processing never leaves pending", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(initResponse("media-4"))
         .mockResolvedValueOnce(emptyResponse(200))
         .mockResolvedValueOnce(jsonResponse(200, { data: { id: "media-4", processing_info: { state: "pending", check_after_secs: 0 } } }))
@@ -389,23 +389,23 @@ describe("x client", () => {
     });
 
     it("throws when INIT returns no media id", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(jsonResponse(200, { data: {} }));
+      (fetch as unknown as Mock).mockResolvedValueOnce(jsonResponse(200, { data: {} }));
       await expect(uploadImage(new Uint8Array([1]) as Uint8Array<ArrayBuffer>, "image/png")).rejects.toThrow(/INIT returned no id/);
     });
   });
 
   describe("getMe", () => {
     it("returns id/username/name", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { data: { id: "1", username: "examplebrand", name: "Acme" } }),
       );
       await expect(getMe()).resolves.toEqual({ id: "1", username: "examplebrand", name: "Acme" });
-      const [url] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe("https://api.x.com/2/users/me");
     });
 
     it("throws when the response is missing id/username", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, { data: {} }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, { data: {} }));
       await expect(getMe()).rejects.toThrow(/no id\/username/);
     });
   });
@@ -414,12 +414,12 @@ describe("x client", () => {
     it("wraps a fetch-level timeout in an XError", async () => {
       const timeoutErr = new Error("The operation was aborted");
       timeoutErr.name = "TimeoutError";
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(timeoutErr);
+      (fetch as unknown as Mock).mockRejectedValue(timeoutErr);
       await expect(getMe()).rejects.toThrow(/no response after/);
     });
 
     it("throws an XError when a 200 response is not valid JSON", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      (fetch as unknown as Mock).mockResolvedValue({
         ok: true,
         status: 200,
         text: async () => "<html>not json</html>",
@@ -439,7 +439,7 @@ describe("x client", () => {
      * value survives the trip from the Response into the XError retry.ts reads.
      */
     it("carries the vendor's Retry-After onto the error", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      (fetch as unknown as Mock).mockResolvedValue({
         ok: false,
         status: 429,
         headers: new Headers({ "retry-after": "17" }),
@@ -449,7 +449,7 @@ describe("x client", () => {
     });
 
     it("leaves retryAfter null when the vendor sent no such header", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      (fetch as unknown as Mock).mockResolvedValue({
         ok: false,
         status: 503,
         headers: new Headers(),

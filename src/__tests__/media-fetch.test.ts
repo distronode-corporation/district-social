@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * The guard runs FOR REAL by default (a passthrough spy), so the hostile-input
@@ -38,7 +38,7 @@ describe("fetchMediaBytes", () => {
   });
 
   it("returns the asset's bytes and names the platform in the error on a non-2xx answer", async () => {
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = fetch as unknown as Mock;
     fetchMock.mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
 
     expect(await fetchMediaBytes("x", "https://cdn.example.com/a.png")).toEqual(new Uint8Array([1, 2, 3]));
@@ -50,7 +50,7 @@ describe("fetchMediaBytes", () => {
   });
 
   it("refuses a destination that is not public HTTPS before sending anything", async () => {
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = fetch as unknown as Mock;
     fetchMock.mockImplementation(async () => new Response(new Uint8Array([1])));
 
     for (const url of [
@@ -69,7 +69,7 @@ describe("fetchMediaBytes", () => {
     // constructed Response carries none), so only the streaming half of the
     // cap can catch it. A small maxBytes override keeps the test from
     // materializing the real cap's 512 MB.
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = fetch as unknown as Mock;
     fetchMock.mockImplementation(async () => new Response(new Uint8Array(16)));
 
     await expect(fetchMediaBytes("x", "https://cdn.example.com/huge.bin", { maxBytes: 10 })).rejects.toThrow(
@@ -78,7 +78,7 @@ describe("fetchMediaBytes", () => {
   });
 
   it("refuses a declared Content-Length over the cap before reading a byte", async () => {
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = fetch as unknown as Mock;
     fetchMock.mockImplementation(async () => new Response(new Uint8Array([1]), { headers: { "content-length": "999999999" } }));
 
     await expect(fetchMediaBytes("pinterest", "https://cdn.example.com/card.png")).rejects.toThrow(
@@ -87,7 +87,7 @@ describe("fetchMediaBytes", () => {
   });
 
   it("bounds every call with the shared 20s timeout, and honours a platform's explicit override", async () => {
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = fetch as unknown as Mock;
     fetchMock.mockImplementation(async () => new Response(new Uint8Array([1])));
     // Spied rather than comparing the signal object: two AbortSignal instances
     // never compare equal, but the MILLISECOND VALUE is the fact being pinned.
@@ -108,7 +108,7 @@ describe("fetchMediaBytes", () => {
    * retry.ts, and the leg was marked "the post may already be live".
    */
   it("wraps a timed-out fetch as a plain platform error that is NOT an unknown outcome", async () => {
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = fetch as unknown as Mock;
     const timeout = new Error("The operation was aborted due to timeout");
     timeout.name = "TimeoutError";
     fetchMock.mockRejectedValue(timeout);
@@ -123,7 +123,7 @@ describe("fetchMediaBytes", () => {
   });
 
   it("wraps a network failure the same way, keeping its reason", async () => {
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = fetch as unknown as Mock;
     fetchMock.mockRejectedValue(new TypeError("fetch failed"));
 
     const err = await fetchMediaBytes("bluesky", "https://cdn.example.com/a.png").catch((e: unknown) => e);
@@ -146,7 +146,7 @@ describe("fetchMediaBytes", () => {
   });
 
   it("wraps a body that fails mid-stream, which the same timeout signal also aborts", async () => {
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = fetch as unknown as Mock;
     const timeout = new Error("The operation was aborted due to timeout");
     timeout.name = "TimeoutError";
     const body = new ReadableStream<Uint8Array>({

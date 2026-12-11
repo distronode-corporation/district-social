@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 
 /**
  * Alt text on the last three platforms that sent none: Facebook, X and
@@ -38,7 +38,7 @@ function image(url: string, altText?: string): MediaAsset {
   return { type: "image", url, mimeType: "image/jpeg", size: 1000, altText } as MediaAsset;
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 
 beforeEach(() => {
   fetchMock = vi.fn(async () => jsonResponse({ id: "1", post_id: `${PAGE_ID}_1` }));
@@ -60,7 +60,7 @@ afterEach(() => {
 /** Graph writes send params as a form body, so the alt lands in the body. */
 function lastBody(): string {
   const init = fetchMock.mock.calls.at(-1)![1] as RequestInit;
-  return String(init?.body ?? "");
+  return String((init?.body as string | undefined) ?? "");
 }
 
 describe("facebook alt text", () => {
@@ -107,7 +107,7 @@ describe("x alt text", () => {
 
     const [url, init] = fetchMock.mock.calls.at(-1)!;
     expect(String(url)).toContain("/media/metadata");
-    expect(JSON.parse(String((init as RequestInit).body))).toEqual({
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
       id: "media-77",
       metadata: { alt_text: { text: "A red bicycle" } },
     });
@@ -119,7 +119,7 @@ describe("x alt text", () => {
     await setMediaAltText("media-77", "x".repeat(X_ALT_TEXT_MAX + 500));
 
     const init = fetchMock.mock.calls.at(-1)![1] as RequestInit;
-    const sent = JSON.parse(String(init.body)).metadata.alt_text.text;
+    const sent = JSON.parse(init.body as string).metadata.alt_text.text;
     expect(sent).toHaveLength(X_ALT_TEXT_MAX);
   });
 

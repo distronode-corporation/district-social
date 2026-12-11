@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 vi.mock("../claude.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../claude.js")>()),
@@ -22,7 +22,7 @@ import { UNTRUSTED_DATA_RULES } from "../untrusted.js";
 
 const MB = 1024 * 1024;
 
-const genJsonMock = genJson as unknown as ReturnType<typeof vi.fn>;
+const genJsonMock = genJson as unknown as Mock;
 
 function draftWith(renders: PlatformRender[], media: MediaAsset[] = []): Draft {
   return {

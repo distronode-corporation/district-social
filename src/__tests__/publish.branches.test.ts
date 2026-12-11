@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * The publish path's edges: what the transport is actually TOLD, what happens
@@ -123,7 +123,7 @@ beforeEach(() => {
   // ⚠️ `clearAllMocks` empties `mock.calls` but LEAVES the implementation, so a
   // test that made ensureUploaded throw would keep throwing for every test
   // after it. Re-seed the default rather than relying on ordering.
-  (ensureUploaded as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+  (ensureUploaded as unknown as Mock).mockImplementation(
     async (asset: MediaAsset) => {
       asset.url ??= `https://cdn.example.test/${asset.path.split("/").pop()}`;
       return asset;
@@ -393,7 +393,7 @@ describe("resolving what the target subreddit accepts", () => {
     // back to the value itself or the operator learns nothing from the log.
     registerTransport(
       redditTransport(async () => {
-        throw "reddit 503 Service Unavailable";
+        throw "reddit 503 Service Unavailable" as unknown; // not an Error, on purpose
       }),
     );
 
@@ -446,7 +446,7 @@ describe("asserting a Pinterest board exists", () => {
     registerTransport({
       ...fakeTransport("pinterest"),
       listBoards: async () => {
-        throw "pinterest 429";
+        throw "pinterest 429" as unknown; // not an Error, on purpose
       },
     });
 
@@ -467,7 +467,7 @@ describe("asserting a Pinterest board exists", () => {
 describe("a failure that is not an Error", () => {
   it("records the transport's own words on the leg rather than 'undefined'", async () => {
     publishNow.mockImplementation(async () => {
-      throw "bluesky refused the record";
+      throw "bluesky refused the record" as unknown; // not an Error, on purpose
     });
     const d = draft({ renders: [render({ platform: "bluesky" })] });
 
@@ -481,9 +481,9 @@ describe("a failure that is not an Error", () => {
   });
 
   it("carries the same words through PublishNotSentError when nothing was dispatched", async () => {
-    const upload = ensureUploaded as unknown as ReturnType<typeof vi.fn>;
+    const upload = ensureUploaded as unknown as Mock;
     upload.mockImplementation(async () => {
-      throw "the asset store refused the upload";
+      throw "the asset store refused the upload" as unknown; // not an Error, on purpose
     });
     const d = draft({
       source: source({ media: [image()] }),
@@ -595,7 +595,7 @@ describe("a platform unrouted between the connect sweep and the dispatch", () =>
     let routed = true;
     setTransportOverridesResolver(async () => (routed ? { bluesky: "direct" } : {}));
 
-    const upload = ensureUploaded as unknown as ReturnType<typeof vi.fn>;
+    const upload = ensureUploaded as unknown as Mock;
     upload.mockImplementation(async (asset: MediaAsset) => {
       // The uploads run AFTER the connect sweep and BEFORE the route lookup,
       // which is exactly the window this is about.

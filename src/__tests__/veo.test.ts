@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 
 /**
  * Coverage for veo.ts, the P5 Vertex AI Veo (video generation) client.
@@ -31,7 +31,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 let saved: Record<string, string | undefined>;
 
 beforeEach(() => {
@@ -61,7 +61,7 @@ function lastCall(): { url: string; init: RequestInit } {
 }
 
 function sentBody(): Record<string, unknown> {
-  return JSON.parse(String(lastCall().init.body));
+  return JSON.parse(lastCall().init.body as string) as Record<string, unknown>;
 }
 
 describe("startVideoGeneration", () => {

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { isUnknownOutcome } from "../retry.js";
 import {
   LinkedInError,
@@ -84,9 +84,9 @@ describe("linkedin client", () => {
     });
 
     it("sends the bearer token, LinkedIn-Version, and Restli protocol headers on every call", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
       await getOrganizationUrn();
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0];
       const headers = init.headers as Record<string, string>;
       expect(headers.Authorization).toBe(`Bearer ${TOKEN}`);
       expect(headers["LinkedIn-Version"]).toBe(LINKEDIN_VERSION);
@@ -96,7 +96,7 @@ describe("linkedin client", () => {
 
   describe("getOrganizationUrn", () => {
     it("resolves the org urn from the roleAssignee finder and caches it (one fetch across multiple calls)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
       const first = await getOrganizationUrn();
       const second = await getOrganizationUrn();
       expect(first).toBe("urn:li:organization:100000001");
@@ -105,7 +105,7 @@ describe("linkedin client", () => {
     });
 
     it("falls back to organizationTarget when organization is absent (docs are inconsistent on the field name)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, {
           elements: [{ role: "ADMINISTRATOR", state: "APPROVED", organizationTarget: "urn:li:organization:999" }],
         }),
@@ -115,7 +115,7 @@ describe("linkedin client", () => {
     });
 
     it("throws when no admin org role is found", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, { elements: [] }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, { elements: [] }));
       await expect(getOrganizationUrn()).rejects.toThrow(/no APPROVED ADMINISTRATOR organization role/);
     });
 
@@ -125,7 +125,7 @@ describe("linkedin client", () => {
       // undefined, i.e. a TypeError escaping the client as something the
       // transport cannot classify, in place of the one message that tells an
       // operator what to actually do.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, {}));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, {}));
       await expect(getOrganizationUrn()).rejects.toThrow(/connect a company-page admin account/);
     });
 
@@ -145,7 +145,7 @@ describe("linkedin client", () => {
      * at an id they cannot see.
      */
     it("refuses to guess, and names the pages, when the token administers more than one", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, {
           elements: [
             { role: "ADMINISTRATOR", state: "APPROVED", organization: "urn:li:organization:100000001" },
@@ -183,7 +183,7 @@ describe("linkedin client", () => {
     });
 
     it("treats a blank pin as no pin, so a whitespace-only env var still resolves a page", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
       setLinkedInOrganizationId("   ");
       expect(await getOrganizationUrn()).toBe("urn:li:organization:100000001");
       expect(fetch).toHaveBeenCalledTimes(1);
@@ -202,7 +202,7 @@ describe("linkedin client", () => {
       const inFlight = new Promise<Response>((resolve) => {
         release = resolve;
       });
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockReturnValue(inFlight);
+      (fetch as unknown as Mock).mockReturnValue(inFlight);
 
       const first = getOrganizationUrn();
       const second = getOrganizationUrn();
@@ -214,7 +214,7 @@ describe("linkedin client", () => {
     });
 
     it("re-resolves after the token resolver is replaced (cache invalidated)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
       await getOrganizationUrn();
       expect(fetch).toHaveBeenCalledTimes(1);
       setLinkedInTokenResolver(async () => TOKEN); // rotation: clears the cached org urn
@@ -238,7 +238,7 @@ describe("linkedin client", () => {
       const inFlight = new Promise<Response>((resolve) => {
         release = resolve;
       });
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(inFlight);
+      (fetch as unknown as Mock).mockReturnValueOnce(inFlight);
 
       const started = getOrganizationUrn();
       setLinkedInTokenResolver(async () => TOKEN); // rotation lands mid-lookup
@@ -247,7 +247,7 @@ describe("linkedin client", () => {
 
       // The next caller must go back to the wire rather than be served the
       // pre-rotation org out of a cache that was supposed to be empty.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+      (fetch as unknown as Mock).mockResolvedValueOnce(
         jsonResponse(200, ORG_ACL_BODY),
       );
       await getOrganizationUrn();
@@ -259,7 +259,7 @@ describe("linkedin client", () => {
       const inFlight = new Promise<Response>((resolve) => {
         release = resolve;
       });
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockReturnValueOnce(inFlight);
+      (fetch as unknown as Mock).mockReturnValueOnce(inFlight);
 
       const started = getOrganizationUrn();
       // ⚠️ setLinkedInOrganizationId cleared only `_orgUrn`, so the in-flight
@@ -276,14 +276,14 @@ describe("linkedin client", () => {
 
   describe("createPost", () => {
     it("reads the created post's id from the x-restli-id response header", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY)) // org lookup
         .mockResolvedValueOnce(emptyResponse(201, { "x-restli-id": "urn:li:share:0000000000000000000" }));
 
       const result = await createPost({ commentary: "hello from Acme" });
       expect(result.ref).toBe("urn:li:share:0000000000000000000");
 
-      const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[1];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[1];
       expect(url).toBe("https://api.linkedin.com/rest/posts");
       const body = JSON.parse(init.body as string);
       expect(body).toEqual({
@@ -297,13 +297,13 @@ describe("linkedin client", () => {
     });
 
     it("attaches content.media with altText when an image is given", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY))
         .mockResolvedValueOnce(emptyResponse(201, { "x-restli-id": "urn:li:share:1" }));
 
       await createPost({ commentary: "with an image", media: { id: "urn:li:image:abc", altText: "a screenshot" } });
 
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[1];
+      const [, init] = (fetch as unknown as Mock).mock.calls[1];
       const body = JSON.parse(init.body as string);
       expect(body.content).toEqual({ media: { id: "urn:li:image:abc", altText: "a screenshot" } });
     });
@@ -314,20 +314,20 @@ describe("linkedin client", () => {
       // from guarding the whole `content` block instead of just the `altText`
       // key, and the resulting post looks fine until somebody compares it with
       // the draft.
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY))
         .mockResolvedValueOnce(emptyResponse(201, { "x-restli-id": "urn:li:share:2" }));
 
       await createPost({ commentary: "no alt text", media: { id: "urn:li:image:def" } });
 
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[1];
+      const [, init] = (fetch as unknown as Mock).mock.calls[1];
       const body = JSON.parse(init.body as string);
       expect(body.content).toEqual({ media: { id: "urn:li:image:def" } });
       expect("altText" in body.content.media).toBe(false);
     });
 
     it("falls back to a body `id` field when the header is missing", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY))
         .mockResolvedValueOnce(jsonResponse(201, { id: "urn:li:share:from-body" }));
 
@@ -336,7 +336,7 @@ describe("linkedin client", () => {
     });
 
     it("throws when neither the header nor the body carries an id", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY))
         .mockResolvedValueOnce(emptyResponse(201));
 
@@ -344,7 +344,7 @@ describe("linkedin client", () => {
     });
 
     it("wraps a vendor rejection in a LinkedInError", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY))
         .mockResolvedValueOnce(jsonResponse(422, { message: "UNPROCESSABLE_ENTITY" }));
 
@@ -354,16 +354,16 @@ describe("linkedin client", () => {
 
   describe("deletePost", () => {
     it("resolves on a normal successful delete (204)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(emptyResponse(204));
+      (fetch as unknown as Mock).mockResolvedValue(emptyResponse(204));
       await expect(deletePost("urn:li:share:123")).resolves.toBeUndefined();
-      const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe(`https://api.linkedin.com/rest/posts/${encodeURIComponent("urn:li:share:123")}`);
       expect(init.method).toBe("DELETE");
       expect((init.headers as Record<string, string>)["X-RestLi-Method"]).toBe("DELETE");
     });
 
     it("passes a genuine 404 through as a LinkedInError (idempotency is the transport's job)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(jsonResponse(404, { message: "NOT_FOUND" }));
+      (fetch as unknown as Mock).mockResolvedValue(jsonResponse(404, { message: "NOT_FOUND" }));
       await expect(deletePost("urn:li:share:gone")).rejects.toThrow(LinkedInError);
     });
   });
@@ -376,13 +376,13 @@ describe("linkedin client", () => {
     });
 
     it("builds a List(...) ids param, encodes each urn, and sets the BATCH_GET header", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { results: { "urn:li:share:1": {} }, statuses: {}, errors: {} }),
       );
 
       await getPostsBatch(["urn:li:share:1", "urn:li:share:2"]);
 
-      const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe(
         `https://api.linkedin.com/rest/posts?ids=List(${encodeURIComponent("urn:li:share:1")},${encodeURIComponent("urn:li:share:2")})`,
       );
@@ -404,7 +404,7 @@ describe("linkedin client", () => {
      * sweep would then give up on live posts.
      */
     it("answers an empty result set when the vendor returns no body, rather than throwing", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(emptyResponse(200));
+      (fetch as unknown as Mock).mockResolvedValue(emptyResponse(200));
       const result = await getPostsBatch(["urn:li:share:1"]);
       expect(result).toEqual({ results: {} });
       expect(result.statuses).toBeUndefined();
@@ -413,7 +413,7 @@ describe("linkedin client", () => {
 
   describe("initializeImageUpload", () => {
     it("returns the uploadUrl and image urn", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY))
         .mockResolvedValueOnce(
           jsonResponse(200, {
@@ -426,7 +426,7 @@ describe("linkedin client", () => {
     });
 
     it("throws when the response is missing uploadUrl or image", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY))
         .mockResolvedValueOnce(jsonResponse(200, { value: {} }));
 
@@ -436,11 +436,11 @@ describe("linkedin client", () => {
 
   describe("uploadImageBytes", () => {
     it("PUTs the bytes with a bearer token and the given content type", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: true, status: 200, text: async () => "", headers: new Headers() });
+      (fetch as unknown as Mock).mockResolvedValue({ ok: true, status: 200, text: async () => "", headers: new Headers() });
       const bytes = new Uint8Array([1, 2, 3]);
       await uploadImageBytes("https://www.linkedin.com/dms-uploads/abc", bytes, "image/png");
 
-      const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
       expect(url).toBe("https://www.linkedin.com/dms-uploads/abc");
       expect(init.method).toBe("PUT");
       // Sent as a Blob (see linkedin.ts's uploadImageBytes comment: a bare
@@ -454,7 +454,7 @@ describe("linkedin client", () => {
     });
 
     it("throws a LinkedInError on a failed upload", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      (fetch as unknown as Mock).mockResolvedValue({
         ok: false,
         status: 500,
         text: async () => "upstream error",
@@ -476,7 +476,7 @@ describe("linkedin client", () => {
     it("names the 120s budget when the upload never answers", async () => {
       const timeoutErr = new Error("The operation was aborted");
       timeoutErr.name = "TimeoutError";
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(timeoutErr);
+      (fetch as unknown as Mock).mockRejectedValue(timeoutErr);
 
       const err = await uploadImageBytes("https://www.linkedin.com/dms-uploads/abc", new Uint8Array([1]), "image/png").catch(
         (e: unknown) => e,
@@ -491,7 +491,7 @@ describe("linkedin client", () => {
     });
 
     it("keeps the underlying reason when the connection to the upload host fails", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new TypeError("fetch failed"));
+      (fetch as unknown as Mock).mockRejectedValue(new TypeError("fetch failed"));
 
       const err = await uploadImageBytes("https://www.linkedin.com/dms-uploads/abc", new Uint8Array([1]), "image/png").catch(
         (e: unknown) => e,
@@ -505,7 +505,7 @@ describe("linkedin client", () => {
       // Defensive, and cheap: the cost of getting it wrong is that the one line
       // saying why an upload failed reads "[object Object]" or throws again
       // while building the message.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue("socket hang up");
+      (fetch as unknown as Mock).mockRejectedValue("socket hang up");
 
       const err = await uploadImageBytes("https://www.linkedin.com/dms-uploads/abc", new Uint8Array([1]), "image/png").catch(
         (e: unknown) => e,
@@ -524,7 +524,7 @@ describe("linkedin client", () => {
      * 502 upload would be indistinguishable from a bug in this client.
      */
     it("still reports the HTTP status when the failure body cannot be read", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      (fetch as unknown as Mock).mockResolvedValue({
         ok: false,
         status: 502,
         text: async () => {
@@ -546,7 +546,7 @@ describe("linkedin client", () => {
     it("wraps a fetch-level timeout in a LinkedInError", async () => {
       const timeoutErr = new Error("The operation was aborted");
       timeoutErr.name = "TimeoutError";
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(timeoutErr);
+      (fetch as unknown as Mock).mockRejectedValue(timeoutErr);
       await expect(getOrganizationUrn()).rejects.toThrow(/no response after/);
     });
 
@@ -560,7 +560,7 @@ describe("linkedin client", () => {
      * used identically by reddit.ts, x.ts, pinterest.ts and meta-graph.ts.
      */
     it("wraps a network-level failure as a status-0 LinkedInError, not a bare TypeError", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new TypeError("fetch failed"));
+      (fetch as unknown as Mock).mockRejectedValue(new TypeError("fetch failed"));
 
       const err = await getOrganizationUrn().catch((e: unknown) => e);
       expect(err).toBeInstanceOf(LinkedInError);
@@ -572,12 +572,12 @@ describe("linkedin client", () => {
     });
 
     it("describes a rejection that is not an Error rather than losing it", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue("socket hang up");
+      (fetch as unknown as Mock).mockRejectedValue("socket hang up");
       await expect(getOrganizationUrn()).rejects.toThrow(/socket hang up/);
     });
 
     it("throws a LinkedInError when a 200 response is not valid JSON", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      (fetch as unknown as Mock).mockResolvedValue({
         ok: true,
         status: 200,
         text: async () => "<html>not json</html>",
@@ -601,7 +601,7 @@ describe("linkedin client", () => {
      */
     it("reports no figures for a page with no shares, and the vendor's own on one that has them", async () => {
       setLinkedInOrganizationId("100000001");
-      (fetch as unknown as ReturnType<typeof vi.fn>)
+      (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, {}))
         .mockResolvedValueOnce(
           jsonResponse(200, {
@@ -649,7 +649,7 @@ describe("linkedin client", () => {
     const SHARE = FIXTURE_LINKEDIN_SHARE_URN;
     const UGC = FIXTURE_LINKEDIN_UGC_URN;
     const ORG = FIXTURE_LINKEDIN_ORG_URN;
-    const fetchMock = () => fetch as unknown as ReturnType<typeof vi.fn>;
+    const fetchMock = () => fetch as unknown as Mock;
 
     beforeEach(() => setLinkedInOrganizationId(FIXTURE_LINKEDIN_ORG));
 

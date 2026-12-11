@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * The failure vocabulary of the X / Twitter vendor client, and the shapes it
@@ -76,7 +76,7 @@ function emptyResponse(status: number): Response {
 const TOKEN = "test-access-token";
 const ONE_BYTE = new Uint8Array([7]) as Uint8Array<ArrayBuffer>;
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 
 /** Reads the FormData a given fetch call posted, for the multipart media endpoint. */
 function formOfCall(index: number): FormData {

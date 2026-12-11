@@ -33,12 +33,17 @@ import { MetaGraphError } from "../meta-graph.js";
 const opts = { random: () => 1, wait: async () => {} };
 
 class VendorError extends Error {
+  readonly status: number;
+  /** Matches the field every vendor client now fills from `res.headers`. */
+  readonly retryAfter: string | number | null;
+
   constructor(
-    readonly status: number,
-    /** Matches the field every vendor client now fills from `res.headers`. */
-    readonly retryAfter: string | number | null = null,
+    status: number,
+    retryAfter: string | number | null = null,
   ) {
     super(`vendor ${status}`);
+    this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 

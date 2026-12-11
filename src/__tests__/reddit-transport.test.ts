@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the vendor client, so it
 // is tested against a mocked client -- pinterest-transport.test.ts's own
@@ -39,14 +39,14 @@ import { redditTransport } from "../reddit-transport.js";
 import type { DirectPublishInput, PublishDestination } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 
-const submitPostMock = submitPost as unknown as ReturnType<typeof vi.fn>;
-const deleteThingMock = deleteThing as unknown as ReturnType<typeof vi.fn>;
-const getInfoMock = getInfo as unknown as ReturnType<typeof vi.fn>;
-const getMeMock = getMe as unknown as ReturnType<typeof vi.fn>;
-const getPostStatsMock = getPostStats as unknown as ReturnType<typeof vi.fn>;
-const getSubredditAboutMock = getSubredditAbout as unknown as ReturnType<typeof vi.fn>;
-const getPostRequirementsMock = getPostRequirements as unknown as ReturnType<typeof vi.fn>;
-const getLinkFlairMock = getLinkFlair as unknown as ReturnType<typeof vi.fn>;
+const submitPostMock = submitPost as unknown as Mock;
+const deleteThingMock = deleteThing as unknown as Mock;
+const getInfoMock = getInfo as unknown as Mock;
+const getMeMock = getMe as unknown as Mock;
+const getPostStatsMock = getPostStats as unknown as Mock;
+const getSubredditAboutMock = getSubredditAbout as unknown as Mock;
+const getPostRequirementsMock = getPostRequirements as unknown as Mock;
+const getLinkFlairMock = getLinkFlair as unknown as Mock;
 
 function render(overrides: Partial<PlatformRender> = {}): PlatformRender {
   return { platform: "reddit", content: "genuinely useful post body", title: "A useful title", mediaIndices: [], ...overrides };
@@ -547,7 +547,7 @@ describe("reddit transport", () => {
       expect(rules).not.toHaveProperty("isFlairRequired");
       expect(rules).not.toHaveProperty("flairs");
 
-      const secondArgs = warn.mock.calls.map((c) => c[1]);
+      const secondArgs = warn.mock.calls.map((c): unknown => c[1]);
       expect(secondArgs).toContain("scope missing");
       expect(secondArgs).toContain("scope missing too");
       expect(secondArgs).not.toContain(undefined);

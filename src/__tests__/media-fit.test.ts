@@ -382,7 +382,7 @@ describe("fitForTransport: rules that declare only one constraint", () => {
   it("keeps the original and logs the stringified reason when the fitter rejects with a non-Error", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     setMediaFitter(async () => {
-      throw "sharp not installed";
+      throw "sharp not installed" as unknown; // not an Error, on purpose
     });
     const media = [asset({ size: 5 * MB })];
 

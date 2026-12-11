@@ -189,12 +189,17 @@ function veoHost(location: string): string {
 
 /** A Vertex AI / Veo request error: transport failure, non-2xx, or a malformed operation name. */
 export class VeoError extends Error {
+  readonly status: number;
+  readonly body: unknown;
+
   constructor(
     message: string,
-    readonly status: number,
-    readonly body: unknown = null,
+    status: number,
+    body: unknown = null,
   ) {
     super(message);
+    this.status = status;
+    this.body = body;
     this.name = "VeoError";
   }
 }

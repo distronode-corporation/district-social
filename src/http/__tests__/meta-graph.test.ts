@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 import { createHmac } from "node:crypto";
 import {
   META_GRAPH_VERSION,
@@ -33,7 +33,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 
 beforeEach(() => {
   fetchMock = vi.fn(async () => jsonResponse({ id: "123" }));
@@ -84,7 +84,7 @@ describe("graphRequest", () => {
     });
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).not.toContain("appsecret_proof");
-    const body = new URLSearchParams(String((init as RequestInit).body));
+    const body = new URLSearchParams(String((init as RequestInit).body as string | URLSearchParams));
     expect(body.get("appsecret_proof")).toBe(appsecretProof(TOKEN, SECRET));
     expect(body.get("message")).toBe("hello");
   });
@@ -104,7 +104,7 @@ describe("graphRequest", () => {
       accessToken: TOKEN,
       appSecret: SECRET,
     });
-    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    const body = new URLSearchParams(String((fetchMock.mock.calls[0][1] as RequestInit).body as string | URLSearchParams));
     expect(body.has("link")).toBe(false);
   });
 

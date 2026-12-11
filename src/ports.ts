@@ -266,11 +266,14 @@ export interface PublishEvidence {
 }
 
 export class ApprovalRefusedError extends Error {
+  readonly reason: "unknown" | "used" | "wrong-draft" | "renders-changed";
+
   constructor(
-    readonly reason: "unknown" | "used" | "wrong-draft" | "renders-changed",
+    reason: "unknown" | "used" | "wrong-draft" | "renders-changed",
     message: string,
   ) {
     super(message);
+    this.reason = reason;
     this.name = "ApprovalRefusedError";
   }
 }

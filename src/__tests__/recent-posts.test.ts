@@ -7,7 +7,7 @@
  * rule that decides whether a read may answer "not sent". Every network call is
  * a stubbed fetch; nothing here reaches a vendor.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { graphTime, postsSince, windowCovers, type RecentPostsPage } from "../recent-posts.js";
 import {
   listRecentInstagramMedia,
@@ -27,7 +27,7 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 
 function calledUrl(i = 0): URL {
   return new URL(String(fetchMock.mock.calls[i]![0]));

@@ -13,7 +13,7 @@
  * (comments-api, follower-statistics, share-statistics, posts-api). No real
  * LinkedIn call is made: fetch is mocked.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock, type MockInstance } from "vitest";
 import {
   LINKEDIN_VERSION,
   LINKEDIN_WINDOW_SUMMABLE_FIELDS,
@@ -61,11 +61,11 @@ function response(status: number, body: unknown, headers: Record<string, string>
   } as unknown as Response;
 }
 
-const fetchMock = () => fetch as unknown as ReturnType<typeof vi.fn>;
+const fetchMock = () => fetch as unknown as Mock;
 const calledUrls = () => fetchMock().mock.calls.map((c) => String(c[0]));
 const calledInit = (i: number) => fetchMock().mock.calls[i][1] as RequestInit & { headers: Record<string, string> };
 
-let info: ReturnType<typeof vi.spyOn>;
+let info: MockInstance<(...data: unknown[]) => void>;
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
@@ -84,7 +84,7 @@ afterEach(() => {
   info.mockRestore();
 });
 
-const logLines = () => info.mock.calls.map((c: unknown[]) => String(c[0])).filter((l: string) => l.startsWith("[linkedin-api]"));
+const logLines = () => info.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("[linkedin-api]"));
 
 describe("the version pin", () => {
   it("is 202610, the li-lms-2026-10 moniker every CMA page documents", () => {
@@ -441,7 +441,7 @@ describe("replyToComment", () => {
     );
     const init = calledInit(0);
     expect(init.method).toBe("POST");
-    expect(JSON.parse(String(init.body))).toEqual({
+    expect(JSON.parse(init.body as string)).toEqual({
       actor: ORG,
       object: POST,
       message: { text: "Thanks for asking!" },
@@ -571,7 +571,7 @@ describe("time-bound statistics", () => {
 
 describe("the call ledger: setLinkedInCallSink and withLinkedInCallContext", () => {
   const AT = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-  let error: ReturnType<typeof vi.spyOn>;
+  let error: MockInstance<(...data: unknown[]) => void>;
   beforeEach(() => {
     error = vi.spyOn(console, "error").mockImplementation(() => {});
   });

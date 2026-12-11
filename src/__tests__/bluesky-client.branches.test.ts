@@ -58,11 +58,18 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
   // temporal dead zone when this runs.
   class MockCredentialSession {
     session?: unknown;
+    public serviceUrl: URL;
+    public fetch: typeof globalThis.fetch;
+    public persistSession?: PersistHandler;
+
     constructor(
-      public serviceUrl: URL,
-      public fetch: typeof globalThis.fetch,
-      public persistSession?: PersistHandler,
+      serviceUrl: URL,
+      fetch: typeof globalThis.fetch,
+      persistSession?: PersistHandler,
     ) {
+      this.serviceUrl = serviceUrl;
+      this.fetch = fetch;
+      this.persistSession = persistSession;
       h.serviceUrls.push(serviceUrl.toString());
       h.fetchImpls.push(fetch);
       if (persistSession) h.persistHandlers.push(persistSession);
@@ -72,12 +79,12 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
     // failed login look like a live session and hide the fall-through logic
     // getAgent depends on.
     login = async (...a: unknown[]) => {
-      const r = await h.login(...a);
+      const r: unknown = await h.login(...a);
       this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
       return r;
     };
     resumeSession = async (...a: unknown[]) => {
-      const r = await h.resumeSession(...a);
+      const r: unknown = await h.resumeSession(...a);
       this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
       return r;
     };
@@ -87,7 +94,10 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
   }
 
   class MockAgent {
-    constructor(public sessionManager: unknown) {
+    public sessionManager: unknown;
+
+    constructor(sessionManager: unknown) {
+      this.sessionManager = sessionManager;
       h.onAgent?.();
     }
     get did() {

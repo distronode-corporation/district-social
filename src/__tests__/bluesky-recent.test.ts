@@ -15,7 +15,11 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../bluesky-xrpc.js")>();
   class MockCredentialSession {
     session?: unknown;
-    constructor(public serviceUrl: URL) {}
+    public serviceUrl: URL;
+
+    constructor(serviceUrl: URL) {
+      this.serviceUrl = serviceUrl;
+    }
     login = async () => {
       this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
     };
@@ -29,7 +33,11 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
       return agentDid.value;
     }
     listRecords = mockListRecords;
-    constructor(public sessionManager: MockCredentialSession) {}
+    public sessionManager: MockCredentialSession;
+
+    constructor(sessionManager: MockCredentialSession) {
+      this.sessionManager = sessionManager;
+    }
   }
   return { ...actual, CredentialSession: MockCredentialSession, Agent: MockAgent };
 });

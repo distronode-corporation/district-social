@@ -87,7 +87,7 @@ function didDoc(endpoint: unknown, over: Record<string, unknown> = {}): Record<s
 function fakeServer(routes: Record<string, Route>): { fetch: typeof fetch; seen: Seen[]; calls: (nsid: string) => Seen[] } {
   const seen: Seen[] = [];
   const impl = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    const url = new URL(String(input));
+    const url = new URL(String(input as string | URL));
     const headers = new Headers(init?.headers);
     const raw = init?.body;
     const req: Seen = {

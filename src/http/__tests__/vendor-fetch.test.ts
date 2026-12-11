@@ -15,11 +15,14 @@ import { noResponseMessage, vendorFetch } from "../vendor-fetch.js";
 import { isUnknownOutcome } from "../retry.js";
 
 class ClientError extends Error {
+  readonly status: number;
+
   constructor(
-    readonly status: number,
+    status: number,
     message: string,
   ) {
     super(message);
+    this.status = status;
     this.name = "ClientError";
   }
 }

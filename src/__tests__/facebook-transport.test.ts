@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the shared Meta Graph
 // client, so it is tested against a mocked client — bluesky-transport.test.ts's
@@ -27,9 +27,9 @@ import { isRejection, isUnknownOutcome } from "../retry.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 
-const graphRequestMock = graphRequest as unknown as ReturnType<typeof vi.fn>;
-const metaCredentialsMock = metaCredentials as unknown as ReturnType<typeof vi.fn>;
-const ruploadMock = ruploadHostedVideo as unknown as ReturnType<typeof vi.fn>;
+const graphRequestMock = graphRequest as unknown as Mock;
+const metaCredentialsMock = metaCredentials as unknown as Mock;
+const ruploadMock = ruploadHostedVideo as unknown as Mock;
 
 const CREDS = { appSecret: "app-secret-xyz", pageToken: "page-token-abc", pageId: "page-1" };
 
@@ -642,7 +642,7 @@ describe("facebook transport", () => {
       await facebookTransport.deletePost("page-1_777:photo:photo-1");
 
       const deletes = graphRequestMock.mock.calls.filter((c) => (c[1] as { method?: string }).method === "DELETE");
-      expect(deletes.map((c) => c[0])).toEqual(["page-1_777", "photo-1"]);
+      expect(deletes.map((c): unknown => c[0])).toEqual(["page-1_777", "photo-1"]);
     });
 
     it("is idempotent when BOTH objects are already gone", async () => {

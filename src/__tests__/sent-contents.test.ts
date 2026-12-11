@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * `sentContents()` against the transports it describes.
@@ -61,7 +61,7 @@ import { SPECS } from "../specs.js";
 import { ALL_PLATFORMS, threadReplies, type MediaAsset, type Platform, type PlatformRender } from "../types.js";
 import type { DirectPublishInput } from "../transport.js";
 
-const mocked = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
+const mocked = (fn: unknown) => fn as Mock;
 
 /** Every value a transport sent, in order, filled by the vendor mocks below. */
 let sent: string[];

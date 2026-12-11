@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the vendor client, so it
 // is tested against a mocked client — bluesky-transport.test.ts's own pattern
@@ -40,13 +40,13 @@ import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput, DirectQueuedReply, PublishDestination } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 
-const createTweetMock = createTweet as unknown as ReturnType<typeof vi.fn>;
-const deleteTweetMock = deleteTweet as unknown as ReturnType<typeof vi.fn>;
-const getTweetsBatchMock = getTweetsBatch as unknown as ReturnType<typeof vi.fn>;
-const uploadImageMock = uploadImage as unknown as ReturnType<typeof vi.fn>;
-const uploadVideoMock = uploadVideo as unknown as ReturnType<typeof vi.fn>;
-const uploadGifMock = uploadGif as unknown as ReturnType<typeof vi.fn>;
-const getMeMock = getMe as unknown as ReturnType<typeof vi.fn>;
+const createTweetMock = createTweet as unknown as Mock;
+const deleteTweetMock = deleteTweet as unknown as Mock;
+const getTweetsBatchMock = getTweetsBatch as unknown as Mock;
+const uploadImageMock = uploadImage as unknown as Mock;
+const uploadVideoMock = uploadVideo as unknown as Mock;
+const uploadGifMock = uploadGif as unknown as Mock;
+const getMeMock = getMe as unknown as Mock;
 
 function notFound(): XError {
   return new XError(404, JSON.stringify({ title: "Not Found Error" }), "DELETE", "/tweets/x");
@@ -138,7 +138,7 @@ describe("x transport", () => {
       // A real Response: the shared media fetch streams res.body under a byte
       // cap (media-fetch.ts), so a plain { ok, arrayBuffer } object can no
       // longer stand in for what fetch actually returns.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
       uploadImageMock.mockResolvedValue("media-1");
       createTweetMock.mockResolvedValue({ id: "root-1", text: "with an image" });
 
@@ -154,7 +154,7 @@ describe("x transport", () => {
     it("caps uploads at 4 images even if more are attached", async () => {
       // mockImplementation, not mockResolvedValue: four fetches need four
       // bodies, and a Response body can only be consumed once.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
       uploadImageMock.mockResolvedValue("m");
       createTweetMock.mockResolvedValue({ id: "root-1", text: "t" });
 
@@ -445,8 +445,8 @@ describe("x transport", () => {
 });
 
 describe("x transport: non-Error failures, alt text, url-less assets and media host errors", () => {
-  const fetchMock = () => fetch as unknown as ReturnType<typeof vi.fn>;
-  const setAltMock = setMediaAltText as unknown as ReturnType<typeof vi.fn>;
+  const fetchMock = () => fetch as unknown as Mock;
+  const setAltMock = setMediaAltText as unknown as Mock;
   // A real Response per call, resolved the way fetch resolves it: the shared
   // media fetch streams res.body under a byte cap (media-fetch.ts), and a body
   // can only be consumed once.

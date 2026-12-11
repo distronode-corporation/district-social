@@ -25,10 +25,15 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
 
   class MockCredentialSession {
     did?: string;
+    public serviceUrl: URL;
+    public fetch?: unknown;
+
     constructor(
-      public serviceUrl: URL,
-      public fetch?: unknown,
+      serviceUrl: URL,
+      fetch?: unknown,
     ) {
+      this.serviceUrl = serviceUrl;
+      this.fetch = fetch;
       constructedServiceUrls.push(serviceUrl.toString());
     }
     login = (...a: unknown[]) => {
@@ -36,10 +41,11 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
       // hasSession true, which is how getAgent decides whether it still needs
       // to log in after attempting a resume.
       this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
-      return mockLogin(...a);
+      const result: unknown = mockLogin(...a);
+      return result;
     };
     resumeSession = (...a: unknown[]) => {
-      const r = mockResumeSession(...a);
+      const r: unknown = mockResumeSession(...a);
       return Promise.resolve(r).then((v) => {
         this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
         return v;
@@ -53,7 +59,11 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
 
   class MockAgent {
     did = "did:plc:testaccount000";
-    constructor(public sessionManager: MockCredentialSession) {}
+    public sessionManager: MockCredentialSession;
+
+    constructor(sessionManager: MockCredentialSession) {
+      this.sessionManager = sessionManager;
+    }
     post = mockPost;
     getPosts = mockGetPosts;
     deletePost = mockDeletePost;

@@ -6,13 +6,13 @@
  * `social unschedule <id>` (scripts/social/unschedule.ts): one POST with the
  * session id, printed plainly or as JSON. The client is stubbed.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 import { Command } from "commander";
 import { registerUnschedule } from "../unschedule.js";
 
 const OUT = { draftId: "d1", status: "draft", removedLegs: ["linkedin:pending", "bluesky:pending"] };
 const request = vi.fn();
-let log: ReturnType<typeof vi.spyOn>;
+let log: MockInstance<(...data: unknown[]) => void>;
 
 function program() {
   const p = new Command().exitOverride();

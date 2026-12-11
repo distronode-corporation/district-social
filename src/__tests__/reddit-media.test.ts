@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * Reddit media upload, behind SOCIALMETA_REDDIT_MEDIA_UPLOAD.
@@ -55,9 +55,9 @@ import { redditTransport } from "../reddit-transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 import type { DirectPublishInput, PublishDestination } from "../transport.js";
 
-const submitPostMock = submitPost as unknown as ReturnType<typeof vi.fn>;
-const uploadMock = uploadMediaAsset as unknown as ReturnType<typeof vi.fn>;
-const fetchMediaBytesMock = fetchMediaBytes as unknown as ReturnType<typeof vi.fn>;
+const submitPostMock = submitPost as unknown as Mock;
+const uploadMock = uploadMediaAsset as unknown as Mock;
+const fetchMediaBytesMock = fetchMediaBytes as unknown as Mock;
 
 function image(url = "https://cdn.example.com/card.png"): MediaAsset {
   return { path: "/tmp/card.png", type: "image", mimeType: "image/png", size: 1000, url } as MediaAsset;

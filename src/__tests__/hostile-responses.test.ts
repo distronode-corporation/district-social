@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 /**
  * Every vendor client's 2xx answers, attacked field by field.
@@ -113,7 +113,7 @@ function respond(body: unknown, envelope?: boolean): Response {
   return new Response(JSON.stringify(wire) ?? "", { status: 200, headers: { "content-type": "application/json" } });
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 
 function serve(e: Endpoint, body: unknown): void {
   fetchMock.mockReset();

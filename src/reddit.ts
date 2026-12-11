@@ -77,15 +77,22 @@ export function redditUserAgent(): string {
 }
 
 export class RedditError extends Error {
+  public status: number;
+  public body: string;
+  /** Raw `Retry-After`, verbatim. retry.ts owns the grammar; see RetryAfterCarrier. */
+  public retryAfter: string | null;
+
   constructor(
-    public status: number,
-    public body: string,
+    status: number,
+    body: string,
     method: string,
     path: string,
-    /** Raw `Retry-After`, verbatim. retry.ts owns the grammar; see RetryAfterCarrier. */
-    public retryAfter: string | null = null,
+    retryAfter: string | null = null,
   ) {
     super(`Reddit ${method} ${path} -> ${status}: ${body.slice(0, 500)}`);
+    this.status = status;
+    this.body = body;
+    this.retryAfter = retryAfter;
     this.name = "RedditError";
   }
 }
@@ -111,12 +118,15 @@ export interface RedditApiErrorEntry {
  * is and is not proven about this envelope's shape.
  */
 export class RedditApiError extends RedditError {
+  public errors: RedditApiErrorEntry[];
+
   constructor(
-    public errors: RedditApiErrorEntry[],
+    errors: RedditApiErrorEntry[],
     method: string,
     path: string,
   ) {
     super(200, JSON.stringify(errors), method, path);
+    this.errors = errors;
     this.name = "RedditApiError";
     this.message = errors.length
       ? `Reddit ${method} ${path} -> 200 OK but rejected the request: ${errors

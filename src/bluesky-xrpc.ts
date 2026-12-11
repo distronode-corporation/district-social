@@ -104,14 +104,21 @@ const STATUS_NAMES: Record<number, string> = {
 export class XRPCError extends Error {
   override readonly name = "XRPCError";
 
+  readonly status: number;
+  readonly error: string;
+  readonly headers: Record<string, string>;
+
   constructor(
-    readonly status: number,
-    readonly error: string,
+    status: number,
+    error: string,
     message: string,
-    readonly headers: Record<string, string> = {},
+    headers: Record<string, string> = {},
     options?: { cause?: unknown },
   ) {
     super(message, options);
+    this.status = status;
+    this.error = error;
+    this.headers = headers;
   }
 }
 
@@ -163,11 +170,19 @@ export class CredentialSession {
   pdsUrl?: URL;
   private refreshing?: Promise<void>;
 
+  readonly serviceUrl: URL;
+  private readonly fetchImpl: typeof fetch;
+  readonly persistSession?: AtpPersistSessionHandler;
+
   constructor(
-    readonly serviceUrl: URL,
-    private readonly fetchImpl: typeof fetch,
-    readonly persistSession?: AtpPersistSessionHandler,
-  ) {}
+    serviceUrl: URL,
+    fetchImpl: typeof fetch,
+    persistSession?: AtpPersistSessionHandler,
+  ) {
+    this.serviceUrl = serviceUrl;
+    this.fetchImpl = fetchImpl;
+    this.persistSession = persistSession;
+  }
 
   get did(): string | undefined {
     return this.session?.did;
@@ -428,7 +443,11 @@ export interface PostRecord {
 
 /** The methods the engine calls, over one CredentialSession. */
 export class Agent {
-  constructor(readonly sessionManager: CredentialSession) {}
+  readonly sessionManager: CredentialSession;
+
+  constructor(sessionManager: CredentialSession) {
+    this.sessionManager = sessionManager;
+  }
 
   get did(): string | undefined {
     return this.sessionManager.did;

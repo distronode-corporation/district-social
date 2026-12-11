@@ -92,7 +92,7 @@ describe("createApiClient", () => {
   it("throws the API's own sentence on a refusal", async () => {
     fetchImpl.mockResolvedValue(reply(409, '{"error":"This draft changed after the renders were approved"}'));
     const client = createApiClient({ ...BASE, fetchImpl: fetchImpl as unknown as typeof fetch, idToken: async () => "t" });
-    const err = await client.request("POST", "/drafts/x/publish", {}).catch((e) => e);
+    const err = await client.request("POST", "/drafts/x/publish", {}).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 409, message: "HTTP 409: This draft changed after the renders were approved" });
   });

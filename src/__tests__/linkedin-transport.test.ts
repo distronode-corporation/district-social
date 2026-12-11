@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the vendor client, so it
 // is tested against a mocked client — bluesky-transport.test.ts's own pattern
@@ -40,14 +40,14 @@ import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 import { FIXTURE_LINKEDIN_ORG_URN } from "./helpers/fixtures.js";
 
-const getOrganizationUrnMock = getOrganizationUrn as unknown as ReturnType<typeof vi.fn>;
-const assertLinkedInTokenMock = assertLinkedInToken as unknown as ReturnType<typeof vi.fn>;
-const getPostMock = getPost as unknown as ReturnType<typeof vi.fn>;
-const createPostMock = createPost as unknown as ReturnType<typeof vi.fn>;
-const deletePostMock = deletePost as unknown as ReturnType<typeof vi.fn>;
-const getPostsBatchMock = getPostsBatch as unknown as ReturnType<typeof vi.fn>;
-const initializeImageUploadMock = initializeImageUpload as unknown as ReturnType<typeof vi.fn>;
-const uploadImageBytesMock = uploadImageBytes as unknown as ReturnType<typeof vi.fn>;
+const getOrganizationUrnMock = getOrganizationUrn as unknown as Mock;
+const assertLinkedInTokenMock = assertLinkedInToken as unknown as Mock;
+const getPostMock = getPost as unknown as Mock;
+const createPostMock = createPost as unknown as Mock;
+const deletePostMock = deletePost as unknown as Mock;
+const getPostsBatchMock = getPostsBatch as unknown as Mock;
+const initializeImageUploadMock = initializeImageUpload as unknown as Mock;
+const uploadImageBytesMock = uploadImageBytes as unknown as Mock;
 
 function render(overrides: Partial<PlatformRender> = {}): PlatformRender {
   return { platform: "linkedin", content: "hello from Acme", mediaIndices: [], ...overrides };
@@ -172,7 +172,7 @@ describe("linkedin transport", () => {
       // A real Response: the shared media fetch streams res.body under a byte
       // cap (media-fetch.ts), so a plain { ok, arrayBuffer } object can no
       // longer stand in for what fetch actually returns.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
       initializeImageUploadMock.mockResolvedValue({
         uploadUrl: "https://www.linkedin.com/dms-uploads/abc",
         image: "urn:li:image:abc",
@@ -225,7 +225,7 @@ describe("linkedin transport", () => {
     });
 
     it("still publishes normally with exactly one image", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
       initializeImageUploadMock.mockResolvedValue({ uploadUrl: "https://www.linkedin.com/dms-uploads/x", image: "urn:li:image:x" });
       uploadImageBytesMock.mockResolvedValue(undefined);
       createPostMock.mockResolvedValue({ ref: "urn:li:share:1" });
@@ -364,7 +364,7 @@ describe("linkedin transport", () => {
       getPostMock.mockImplementation(async (ref: string) => {
         if (ref === "urn:li:share:gone") throw new LinkedInError(404, "", "GET", "/posts/x");
         if (ref === "urn:li:share:flaky") throw new LinkedInError(500, "boom", "GET", "/posts/x");
-        if (ref === "urn:li:share:odd") throw "socket closed";
+        if (ref === "urn:li:share:odd") throw "socket closed" as unknown; // not an Error, on purpose
         return true;
       });
       const facts = await linkedinTransport.postFacts([
@@ -418,7 +418,7 @@ describe("linkedin transport", () => {
  * non-2xx media host, and a batch body that omits whole sections.
  */
 describe("linkedin transport: non-Error failures and sparse vendor bodies", () => {
-  const fetchMock = () => fetch as unknown as ReturnType<typeof vi.fn>;
+  const fetchMock = () => fetch as unknown as Mock;
 
   it("connectStatus stringifies a thrown non-Error into the reason", async () => {
     getOrganizationUrnMock.mockRejectedValue("socket hang up");

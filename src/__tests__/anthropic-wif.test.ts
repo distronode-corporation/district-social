@@ -106,7 +106,7 @@ function settings(over: Partial<WifSettings> = {}): WifSettings {
 }
 
 function exchangeBodies(): Array<Record<string, string>> {
-  return seen.filter((s) => s.url === tokenEndpoint).map((s) => JSON.parse(String(s.init.body)));
+  return seen.filter((s) => s.url === tokenEndpoint).map((s) => JSON.parse(s.init.body as string) as Record<string, string>);
 }
 
 /** Everything this module wrote to the console, for "never logs a token" checks. */
@@ -122,7 +122,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
-      const url = String(input);
+      const url = String(input as string | URL);
       seen.push({ url, init });
       return answer(url);
     }),

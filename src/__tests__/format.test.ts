@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 vi.mock("../claude.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../claude.js")>()),
@@ -26,8 +26,8 @@ import { vendorLength } from "../specs.js";
 import type { Draft, MediaAsset, SourcePost } from "../types.js";
 import { UNTRUSTED_DATA_RULES } from "../untrusted.js";
 
-const genJsonMock = genJson as unknown as ReturnType<typeof vi.fn>;
-const readAsBase64Mock = readAsBase64 as unknown as ReturnType<typeof vi.fn>;
+const genJsonMock = genJson as unknown as Mock;
+const readAsBase64Mock = readAsBase64 as unknown as Mock;
 
 function image(overrides: Partial<MediaAsset> = {}): MediaAsset {
   return {

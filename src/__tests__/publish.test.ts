@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * publishDraft's guards and bookkeeping.
@@ -314,7 +314,7 @@ describe("publishDraft bookkeeping", () => {
       ],
     });
     await publishDraft(d, { now: true, skipUnconnected: true });
-    const uploaded = (ensureUploaded as unknown as ReturnType<typeof vi.fn>).mock.calls.map(
+    const uploaded = (ensureUploaded as unknown as Mock).mock.calls.map(
       (c) => (c[0] as MediaAsset).path,
     );
     expect(uploaded.sort()).toEqual(["/tmp/a.jpg", "/tmp/c.jpg"]);
@@ -854,7 +854,7 @@ describe("publishing concurrently", () => {
     let inFlight = 0;
     let peak = 0;
     const { ensureUploaded } = await import("../media.js");
-    const mock = ensureUploaded as unknown as ReturnType<typeof vi.fn>;
+    const mock = ensureUploaded as unknown as Mock;
     mock.mockImplementation(async (asset: MediaAsset) => {
       inFlight += 1;
       peak = Math.max(peak, inFlight);

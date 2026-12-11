@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 /**
  * Bluesky's link card: the guarded Open Graph read (link-card.ts) and the
@@ -57,10 +57,10 @@ import { buildRichText, createPost, uploadBlob } from "../bluesky.js";
 import { blueskyTransport } from "../bluesky-transport.js";
 import { fetchLinkCard, LINK_CARD_LIMITS, prepareWithin, readMetaTags, readTitleTag } from "../link-card.js";
 
-const fetchMock = (): ReturnType<typeof vi.fn> => fetch as unknown as ReturnType<typeof vi.fn>;
-const buildRichTextMock = buildRichText as unknown as ReturnType<typeof vi.fn>;
-const createPostMock = createPost as unknown as ReturnType<typeof vi.fn>;
-const uploadBlobMock = uploadBlob as unknown as ReturnType<typeof vi.fn>;
+const fetchMock = (): Mock => fetch as unknown as Mock;
+const buildRichTextMock = buildRichText as unknown as Mock;
+const createPostMock = createPost as unknown as Mock;
+const uploadBlobMock = uploadBlob as unknown as Mock;
 
 const PAGE = "https://news.example.com/blog/launch";
 const HTML_TYPE = { "content-type": "text/html; charset=utf-8" };
@@ -434,7 +434,7 @@ describe("bluesky transport link card", () => {
     await publish(LINK_FACETS, [{ path: "/a.pdf", type: "document", mimeType: "application/pdf", size: 4, url: "https://cdn.example.com/a.pdf" }]).catch(
       () => undefined,
     );
-    expect(fetchMock().mock.calls.map(([u]) => u)).not.toContain(PAGE);
+    expect(fetchMock().mock.calls.map(([u]): unknown => u)).not.toContain(PAGE);
   });
 
   it("never fetches a card for a post carrying images", async () => {
@@ -442,6 +442,6 @@ describe("bluesky transport link card", () => {
     uploadBlobMock.mockResolvedValue({ ref: "img" });
     await publish(LINK_FACETS, [{ path: "/i.png", type: "image", mimeType: "image/png", size: 4, url: "https://cdn.example.com/i.png" }]);
     expect(createPostMock.mock.calls[0][0]).not.toHaveProperty("external");
-    expect(fetchMock().mock.calls.map(([u]) => u)).toEqual(["https://cdn.example.com/i.png"]);
+    expect(fetchMock().mock.calls.map(([u]): unknown => u)).toEqual(["https://cdn.example.com/i.png"]);
   });
 });
