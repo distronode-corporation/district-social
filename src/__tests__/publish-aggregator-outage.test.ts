@@ -25,9 +25,9 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vite
  */
 
 vi.mock("../media.js", () => ({
-  ensureUploaded: vi.fn(async (asset: { path: string; url?: string }) => {
+  ensureUploaded: vi.fn((asset: { path: string; url?: string }) => {
     asset.url ??= `https://cdn.example.test/${asset.path.split("/").pop()}`;
-    return asset;
+    return Promise.resolve(asset);
   }),
 }));
 
@@ -45,27 +45,27 @@ import type { Draft, MediaAsset } from "../types.js";
 
 const ensureUploadedMock = ensureUploaded as unknown as Mock;
 
-const publishNow = vi.fn(async () => ({ ref: "at://post/1" }));
+const publishNow = vi.fn(() => Promise.resolve({ ref: "at://post/1" }));
 
 function blueskyTransport(): DirectTransport {
   return {
     platform: "bluesky",
     channelRules: () => ({ maxLength: 300, countMode: "grapheme" }),
-    connectStatus: async () => ({ connected: true, accountId: "did:plc:x", displayName: "examplebrand" }),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: "did:plc:x", displayName: "examplebrand" }),
     publishNow,
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r: string) => `https://bsky.app/${r}`,
   };
 }
 
 /** An aggregator whose account is gone: every call it makes answers 401. */
-const aggregatorPublishNow = vi.fn(async (): Promise<{ ref: string }> => {
-  throw new Error("zernio 401: unauthorized");
+const aggregatorPublishNow = vi.fn((): Promise<{ ref: string }> => {
+  return Promise.reject(new Error("zernio 401: unauthorized"));
 });
 function deadAggregator(): Aggregator {
-  const unauthorized = async (): Promise<never> => {
-    throw new Error("zernio 401: unauthorized");
+  const unauthorized = (): Promise<never> => {
+    return Promise.reject(new Error("zernio 401: unauthorized"));
   };
   return {
     id: "zernio",
@@ -169,7 +169,7 @@ describe("routing", () => {
     it("⛔ still sends the direct platform when the aggregator reports connected and then 401s the publish", async () => {
       registerAggregator({
         ...deadAggregator(),
-        connectStatus: async () => ({ connected: true, accountId: "acc_zernio", displayName: "zernio" }),
+        connectStatus: () => Promise.resolve({ connected: true, accountId: "acc_zernio", displayName: "zernio" }),
       });
       invalidateConnectedAccounts();
       const d = mixedDraft();

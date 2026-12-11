@@ -34,7 +34,7 @@ function jsonResponse(status: number, body: unknown, headers: Record<string, str
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => JSON.stringify(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
     headers: new Headers(headers),
   } as unknown as Response;
 }
@@ -44,7 +44,7 @@ function emptyResponse(status: number, headers: Record<string, string> = {}): Re
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => "",
+    text: () => Promise.resolve(""),
     headers: new Headers(headers),
   } as unknown as Response;
 }
@@ -57,7 +57,7 @@ const ORG_ACL_BODY = {
 describe("linkedin client", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
-    setLinkedInTokenResolver(async () => TOKEN);
+    setLinkedInTokenResolver(() => Promise.resolve(TOKEN));
     // ⚠️ `_pinnedOrgId` is module state and `setLinkedInTokenResolver` does NOT
     // clear it (it clears the resolved URN and the in-flight lookup only). A pin
     // left behind by one test short-circuits fetchOrganizationUrn in every later
@@ -79,7 +79,7 @@ describe("linkedin client", () => {
     });
 
     it("throws when the resolver returns an empty token", async () => {
-      setLinkedInTokenResolver(async () => "");
+      setLinkedInTokenResolver(() => Promise.resolve(""));
       await expect(getOrganizationUrn()).rejects.toThrow(/empty token/);
     });
 
@@ -217,7 +217,7 @@ describe("linkedin client", () => {
       (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
       await getOrganizationUrn();
       expect(fetch).toHaveBeenCalledTimes(1);
-      setLinkedInTokenResolver(async () => TOKEN); // rotation: clears the cached org urn
+      setLinkedInTokenResolver(() => Promise.resolve(TOKEN)); // rotation: clears the cached org urn
       await getOrganizationUrn();
       expect(fetch).toHaveBeenCalledTimes(2);
     });
@@ -241,7 +241,7 @@ describe("linkedin client", () => {
       (fetch as unknown as Mock).mockReturnValueOnce(inFlight);
 
       const started = getOrganizationUrn();
-      setLinkedInTokenResolver(async () => TOKEN); // rotation lands mid-lookup
+      setLinkedInTokenResolver(() => Promise.resolve(TOKEN)); // rotation lands mid-lookup
       release(jsonResponse(200, ORG_ACL_BODY));
       await started;
 
@@ -436,7 +436,7 @@ describe("linkedin client", () => {
 
   describe("uploadImageBytes", () => {
     it("PUTs the bytes with a bearer token and the given content type", async () => {
-      (fetch as unknown as Mock).mockResolvedValue({ ok: true, status: 200, text: async () => "", headers: new Headers() });
+      (fetch as unknown as Mock).mockResolvedValue({ ok: true, status: 200, text: () => Promise.resolve(""), headers: new Headers() });
       const bytes = new Uint8Array([1, 2, 3]);
       await uploadImageBytes("https://www.linkedin.com/dms-uploads/abc", bytes, "image/png");
 
@@ -457,7 +457,7 @@ describe("linkedin client", () => {
       (fetch as unknown as Mock).mockResolvedValue({
         ok: false,
         status: 500,
-        text: async () => "upstream error",
+        text: () => Promise.resolve("upstream error"),
         headers: new Headers(),
       });
       await expect(uploadImageBytes("https://www.linkedin.com/dms-uploads/abc", new Uint8Array([1]), "image/png")).rejects.toThrow(
@@ -527,8 +527,8 @@ describe("linkedin client", () => {
       (fetch as unknown as Mock).mockResolvedValue({
         ok: false,
         status: 502,
-        text: async () => {
-          throw new TypeError("terminated");
+        text: () => {
+          return Promise.reject(new TypeError("terminated"));
         },
         headers: new Headers(),
       });
@@ -580,7 +580,7 @@ describe("linkedin client", () => {
       (fetch as unknown as Mock).mockResolvedValue({
         ok: true,
         status: 200,
-        text: async () => "<html>not json</html>",
+        text: () => Promise.resolve("<html>not json</html>"),
         headers: new Headers(),
       });
       const err = await getOrganizationUrn().catch((e: unknown) => e);

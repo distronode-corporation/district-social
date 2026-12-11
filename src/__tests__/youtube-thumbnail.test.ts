@@ -51,16 +51,16 @@ function input(render: Partial<PlatformRender>, media: MediaAsset[]): DirectPubl
 
 /** Routes the stubbed fetch by URL: media bytes, the resumable session, the PUT, and thumbnails.set. */
 function routeFetch(thumb: () => Response): void {
-  fetchMock().mockImplementation(async (url: string, init?: RequestInit) => {
-    if (url.startsWith("https://cdn.example.com/")) return new Response(new Uint8Array([1, 2, 3]));
+  fetchMock().mockImplementation((url: string, init?: RequestInit) => {
+    if (url.startsWith("https://cdn.example.com/")) return Promise.resolve(new Response(new Uint8Array([1, 2, 3])));
     if (url.startsWith(`${UPLOAD_URL}?uploadType=resumable`)) {
-      return new Response(null, { status: 200, headers: { location: `${UPLOAD_URL}?upload_id=u1` } });
+      return Promise.resolve(new Response(null, { status: 200, headers: { location: `${UPLOAD_URL}?upload_id=u1` } }));
     }
     if (url === `${UPLOAD_URL}?upload_id=u1` && init?.method === "PUT") {
-      return new Response(JSON.stringify({ id: "vid-1", status: { privacyStatus: "public" } }), { status: 201 });
+      return Promise.resolve(new Response(JSON.stringify({ id: "vid-1", status: { privacyStatus: "public" } }), { status: 201 }));
     }
-    if (url.startsWith(THUMB_URL)) return thumb();
-    throw new Error(`unexpected fetch ${url}`);
+    if (url.startsWith(THUMB_URL)) return Promise.resolve(thumb());
+    return Promise.reject(new Error(`unexpected fetch ${url}`));
   });
 }
 
@@ -75,7 +75,7 @@ function thumbCalls(): unknown[][] {
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
-  setYouTubeTokenResolver(async () => TOKEN);
+  setYouTubeTokenResolver(() => Promise.resolve(TOKEN));
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 

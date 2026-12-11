@@ -25,7 +25,7 @@ function response(status: number, text: string, headers: Record<string, string> 
     ok: status >= 200 && status < 300,
     status,
     headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
-    text: async () => text,
+    text: () => Promise.resolve(text),
   } as unknown as Response;
 }
 
@@ -34,7 +34,7 @@ let fetchMock: Mock;
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-  setZernioTokenResolver(async () => "sk_test");
+  setZernioTokenResolver(() => Promise.resolve("sk_test"));
 });
 
 afterEach(() => {

@@ -31,7 +31,7 @@ function jsonResponse(status: number, body: unknown): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => JSON.stringify(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
   } as unknown as Response;
 }
 
@@ -39,13 +39,13 @@ function emptyResponse(status: number): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => "",
+    text: () => Promise.resolve(""),
   } as unknown as Response;
 }
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
-  setPinterestTokenResolver(async () => TOKEN);
+  setPinterestTokenResolver(() => Promise.resolve(TOKEN));
 });
 
 describe("pinterest client", () => {
@@ -56,12 +56,12 @@ describe("pinterest client", () => {
     });
 
     it("throws when the resolver returns an empty token", async () => {
-      setPinterestTokenResolver(async () => "");
+      setPinterestTokenResolver(() => Promise.resolve(""));
       await expect(getPin("1")).rejects.toThrow(/empty token/);
     });
 
     it("calls the resolver fresh on every request rather than caching it", async () => {
-      const resolver = vi.fn(async () => TOKEN);
+      const resolver = vi.fn(() => Promise.resolve(TOKEN));
       setPinterestTokenResolver(resolver);
       (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { id: "1", link: null, title: null, board_id: "b1" }),
@@ -339,12 +339,12 @@ describe("pinterest API base URL", () => {
 
   it("defaults to production when PINTEREST_API_BASE is unset", async () => {
     const mod = await import("../pinterest.js");
-    mod.setPinterestTokenResolver(async () => "tok");
+    mod.setPinterestTokenResolver(() => Promise.resolve("tok"));
     // The client parses with res.text() then JSON.parse, not res.json().
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      text: async () => JSON.stringify({ id: "u1", username: "examplebrand" }),
+      text: () => Promise.resolve(JSON.stringify({ id: "u1", username: "examplebrand" })),
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -357,12 +357,12 @@ describe("pinterest API base URL", () => {
   it("targets the sandbox when PINTEREST_API_BASE is set, trailing slash and all", async () => {
     process.env.PINTEREST_API_BASE = "https://api-sandbox.pinterest.com/v5/";
     const mod = await import("../pinterest.js");
-    mod.setPinterestTokenResolver(async () => "tok");
+    mod.setPinterestTokenResolver(() => Promise.resolve("tok"));
     // The client parses with res.text() then JSON.parse, not res.json().
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      text: async () => JSON.stringify({ id: "u1", username: "examplebrand" }),
+      text: () => Promise.resolve(JSON.stringify({ id: "u1", username: "examplebrand" })),
     });
     vi.stubGlobal("fetch", fetchMock);
 

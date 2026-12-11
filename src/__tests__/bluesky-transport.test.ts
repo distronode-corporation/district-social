@@ -12,7 +12,7 @@ vi.mock("../bluesky.js", async (importActual) => {
   const actual = await importActual<typeof import("../bluesky.js")>();
   return {
     ...actual,
-    buildRichText: vi.fn(async (text: string) => ({ text, facets: undefined })),
+    buildRichText: vi.fn((text: string) => Promise.resolve({ text, facets: undefined })),
     createPost: vi.fn(),
     createReply: vi.fn(),
     getPosts: vi.fn(),
@@ -74,7 +74,7 @@ function input(overrides: Partial<DirectPublishInput> = {}): DirectPublishInput 
 
 beforeEach(() => {
   buildRichTextMock.mockClear();
-  buildRichTextMock.mockImplementation(async (text: string) => ({ text, facets: undefined }));
+  buildRichTextMock.mockImplementation((text: string) => Promise.resolve({ text, facets: undefined }));
   createPostMock.mockReset();
   createReplyMock.mockReset();
   getPostsMock.mockReset();
@@ -167,7 +167,7 @@ describe("bluesky transport", () => {
       // A real Response: the shared media fetch streams res.body under a byte
       // cap (media-fetch.ts), so a plain { ok, arrayBuffer } object can no
       // longer stand in for what fetch actually returns.
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
       const blob = { ref: "blob-1" };
       uploadBlobMock.mockResolvedValue(blob);
       createPostMock.mockResolvedValue({ uri: "at://did:plc:x/app.bsky.feed.post/root", cid: "cid-root" });
@@ -186,7 +186,7 @@ describe("bluesky transport", () => {
     it("falls back to empty alt text rather than dropping the image when altText is unset", async () => {
       // mockImplementation: several fetches need several bodies, and a
       // Response body can only be consumed once.
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       uploadBlobMock.mockResolvedValue({ ref: "blob-2" });
       createPostMock.mockResolvedValue({ uri: "at://did:plc:x/app.bsky.feed.post/root", cid: "cid-root" });
 
@@ -200,7 +200,7 @@ describe("bluesky transport", () => {
     it("caps uploads at 4 images even if more are attached", async () => {
       // mockImplementation: several fetches need several bodies, and a
       // Response body can only be consumed once.
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       uploadBlobMock.mockResolvedValue({ ref: "blob" });
       createPostMock.mockResolvedValue({ uri: "at://did:plc:x/app.bsky.feed.post/root", cid: "cid-root" });
 
@@ -219,7 +219,7 @@ describe("bluesky transport", () => {
      * unacceptable everywhere else.
      */
     it("uploads a gif, which Bluesky embeds as an image like any other", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([7])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([7]))));
       uploadBlobMock.mockResolvedValue({ ref: "blob-gif" });
       createPostMock.mockResolvedValue({ uri: "at://did:plc:x/app.bsky.feed.post/root", cid: "cid-root" });
 
@@ -257,7 +257,7 @@ describe("bluesky transport", () => {
      * nothing downstream noticed the image was gone.
      */
     it("refuses a selected asset with no public URL instead of posting without it", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([2])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([2]))));
       uploadBlobMock.mockResolvedValue({ ref: "blob-ok" });
 
       await expect(
@@ -285,7 +285,7 @@ describe("bluesky transport", () => {
       (fetch as unknown as Mock).mockResolvedValue({
         ok: false,
         status: 502,
-        arrayBuffer: async () => new Uint8Array([0]).buffer,
+        arrayBuffer: () => Promise.resolve(new Uint8Array([0]).buffer),
       });
       createPostMock.mockResolvedValue({ uri: "at://did:plc:x/app.bsky.feed.post/root", cid: "cid-root" });
 

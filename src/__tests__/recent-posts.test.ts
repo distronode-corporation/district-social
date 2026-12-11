@@ -106,7 +106,7 @@ describe("windowCovers and postsSince", () => {
 
 describe("Meta Graph reads", () => {
   beforeEach(() => {
-    setMetaCredentialsResolver(async () => ({ appSecret: "s", pageToken: "t", pageId: "PAGE", igUserId: "IG" }));
+    setMetaCredentialsResolver(() => Promise.resolve({ appSecret: "s", pageToken: "t", pageId: "PAGE", igUserId: "IG" }));
   });
 
   it("published_posts: since as unix time, the post's message and permalink, and the next page flagged", async () => {
@@ -159,7 +159,7 @@ describe("Meta Graph reads", () => {
   });
 
   it("instagram media refuses before any call when no account is linked", async () => {
-    setMetaCredentialsResolver(async () => ({ appSecret: "s", pageToken: "t", pageId: "PAGE" }));
+    setMetaCredentialsResolver(() => Promise.resolve({ appSecret: "s", pageToken: "t", pageId: "PAGE" }));
     await expect(listRecentInstagramMedia()).rejects.toThrow(/no Instagram account/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -172,7 +172,7 @@ describe("Meta Graph reads", () => {
 
 describe("Threads read", () => {
   beforeEach(() => {
-    setThreadsCredentialsResolver(async () => ({ appSecret: "s", accessToken: "t", userId: "TU" }));
+    setThreadsCredentialsResolver(() => Promise.resolve({ appSecret: "s", accessToken: "t", userId: "TU" }));
   });
 
   it("the user's own threads since the start, text and permalink", async () => {
@@ -204,7 +204,7 @@ describe("Threads read", () => {
 
 describe("X read", () => {
   beforeEach(() => {
-    setXTokenResolver(async () => "x-token");
+    setXTokenResolver(() => Promise.resolve("x-token"));
   });
 
   it("the account's roots since the start, the long text first, and next_token flagged", async () => {
@@ -244,7 +244,7 @@ describe("X read", () => {
 
 describe("Pinterest read", () => {
   beforeEach(() => {
-    setPinterestTokenResolver(async () => "p-token");
+    setPinterestTokenResolver(() => Promise.resolve("p-token"));
   });
 
   it("the account's pins: description then title, created_at read as UTC, the bookmark flagged", async () => {

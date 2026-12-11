@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
  * request per client that reads through `vendorFetch`.
  */
 
-const mockGetAccessToken = vi.hoisted(() => vi.fn(async () => "fake-adc-token"));
+const mockGetAccessToken = vi.hoisted(() => vi.fn(() => Promise.resolve("fake-adc-token")));
 vi.mock("google-auth-library", () => ({
   GoogleAuth: class {
     getAccessToken = mockGetAccessToken;
@@ -46,21 +46,21 @@ function stalledBody(): Response {
     ok: true,
     status: 200,
     headers: new Headers(),
-    text: async () => {
-      throw timeoutError();
+    text: () => {
+      return Promise.reject(timeoutError());
     },
   } as unknown as Response;
 }
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", vi.fn(async () => stalledBody()));
-  setXTokenResolver(async () => "t");
-  setRedditTokenResolver(async () => "t");
-  setLinkedInTokenResolver(async () => "t");
-  setPinterestTokenResolver(async () => "t");
-  setThreadsCredentialsResolver(async () => ({ appSecret: "s", accessToken: "t", userId: "1" }));
-  setTikTokCredentialsResolver(async () => ({ accessToken: "t", businessId: "b", scopes: ["video.publish"] }));
-  setYouTubeTokenResolver(async () => "t");
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(stalledBody())));
+  setXTokenResolver(() => Promise.resolve("t"));
+  setRedditTokenResolver(() => Promise.resolve("t"));
+  setLinkedInTokenResolver(() => Promise.resolve("t"));
+  setPinterestTokenResolver(() => Promise.resolve("t"));
+  setThreadsCredentialsResolver(() => Promise.resolve({ appSecret: "s", accessToken: "t", userId: "1" }));
+  setTikTokCredentialsResolver(() => Promise.resolve({ accessToken: "t", businessId: "b", scopes: ["video.publish"] }));
+  setYouTubeTokenResolver(() => Promise.resolve("t"));
   setEngineDeployment({ vertexProject: FIXTURE_GCP_PROJECT, redditUserAgent: FIXTURE_REDDIT_USER_AGENT });
 });
 

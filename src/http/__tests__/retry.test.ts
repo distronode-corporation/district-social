@@ -55,7 +55,7 @@ class VendorError extends Error {
  */
 function recorder() {
   const waits: number[] = [];
-  return { waits, wait: async (ms: number) => void waits.push(ms) };
+  return { waits, wait: (ms: number) => Promise.resolve(void waits.push(ms)) };
 }
 
 beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => {}));
@@ -189,7 +189,7 @@ describe("classification", () => {
 
 describe("withRetry", () => {
   it("returns the first success without retrying", async () => {
-    const fn = vi.fn(async () => "ok");
+    const fn = vi.fn(() => Promise.resolve("ok"));
     expect(await withRetry("t", "transient", fn, opts)).toBe("ok");
     expect(fn).toHaveBeenCalledTimes(1);
   });
@@ -212,16 +212,16 @@ describe("withRetry", () => {
    * reporting it.
    */
   it("does NOT retry a create when the outcome is unknown", async () => {
-    const fn = vi.fn(async () => {
-      throw new VendorError(502);
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(502));
     });
     await expect(withRetry("publish", "rejected-only", fn, opts)).rejects.toThrow("vendor 502");
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
   it("⛔ does NOT retry a create on Meta's API_UNKNOWN, even on a 4xx", async () => {
-    const fn = vi.fn(async () => {
-      throw new MetaGraphError("An unknown error occurred", 400, 1, null, null, null);
+    const fn = vi.fn(() => {
+      return Promise.reject(new MetaGraphError("An unknown error occurred", 400, 1, null, null, null));
     });
     await expect(withRetry("publish", "rejected-only", fn, opts)).rejects.toThrow("An unknown error occurred");
     expect(fn).toHaveBeenCalledTimes(1);
@@ -237,8 +237,8 @@ describe("withRetry", () => {
     const err = new MetaGraphError("service", 429, 2, null, null, null);
     expect(isRejection(err)).toBe(false);
     expect(isUnknownOutcome(err)).toBe(true);
-    const fn = vi.fn(async () => {
-      throw err;
+    const fn = vi.fn(() => {
+      return Promise.reject(err);
     });
     await expect(withRetry("publish", "rejected-only", fn, opts)).rejects.toThrow("service");
     expect(fn).toHaveBeenCalledTimes(1);
@@ -248,8 +248,8 @@ describe("withRetry", () => {
   it("does NOT retry a create on a timeout either", async () => {
     const timeout = new Error("timed out");
     timeout.name = "TimeoutError";
-    const fn = vi.fn(async () => {
-      throw timeout;
+    const fn = vi.fn(() => {
+      return Promise.reject(timeout);
     });
     await expect(withRetry("publish", "rejected-only", fn, opts)).rejects.toThrow("timed out");
     expect(fn).toHaveBeenCalledTimes(1);
@@ -267,8 +267,8 @@ describe("withRetry", () => {
    * a failed leg because a failed leg is visible and fixable.
    */
   it("does NOT retry a create when the client reports a timeout as status 0", async () => {
-    const fn = vi.fn(async () => {
-      throw new VendorError(0);
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(0));
     });
     await expect(withRetry("publish", "rejected-only", fn, opts)).rejects.toThrow("vendor 0");
     expect(fn).toHaveBeenCalledTimes(1);
@@ -301,8 +301,8 @@ describe("withRetry", () => {
   });
 
   it("gives up after the attempt bound and rethrows the vendor's own error", async () => {
-    const fn = vi.fn(async () => {
-      throw new VendorError(503);
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(503));
     });
     await expect(withRetry("t", "transient", fn, opts)).rejects.toBeInstanceOf(VendorError);
     expect(fn).toHaveBeenCalledTimes(3);
@@ -315,22 +315,22 @@ describe("withRetry", () => {
    */
   it("rethrows the original error object, not a wrapper", async () => {
     const original = new MetaGraphError("gone", 404, null, null, null, null);
-    const fn = async () => {
-      throw original;
+    const fn = () => {
+      return Promise.reject(original);
     };
     await expect(withRetry("t", "transient", fn, opts)).rejects.toBe(original);
   });
 
   it("backs off with full jitter, bounded by the cap", async () => {
     const waits: number[] = [];
-    const fn = vi.fn(async () => {
-      throw new VendorError(503);
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(503));
     });
     await expect(
       withRetry("t", "transient", fn, {
         maxAttempts: 4,
         random: () => 1,
-        wait: async (ms) => void waits.push(ms),
+        wait: (ms) => Promise.resolve(void waits.push(ms)),
       }),
     ).rejects.toThrow();
     // Exponential while under the cap, and never longer than the cap.
@@ -340,11 +340,11 @@ describe("withRetry", () => {
 
   it("jitters down to zero, so concurrent retries do not resynchronise", async () => {
     const waits: number[] = [];
-    const fn = vi.fn(async () => {
-      throw new VendorError(503);
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(503));
     });
     await expect(
-      withRetry("t", "transient", fn, { random: () => 0, wait: async (ms) => void waits.push(ms) }),
+      withRetry("t", "transient", fn, { random: () => 0, wait: (ms) => Promise.resolve(void waits.push(ms)) }),
     ).rejects.toThrow();
     expect(waits).toEqual([0, 0]);
   });
@@ -420,8 +420,8 @@ describe("withRetry honouring Retry-After", () => {
 
   it("waits exactly what the vendor asked for, not the backoff", async () => {
     const { waits, wait } = recorder();
-    const fn = vi.fn(async () => {
-      throw new VendorError(429, "4");
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(429, "4"));
     });
     await expect(withRetry("x.publishNow", "rejected-only", fn, { random: () => 1, wait, now })).rejects.toThrow();
     // Unhonoured, this would have been [500, 1000].
@@ -432,8 +432,8 @@ describe("withRetry honouring Retry-After", () => {
   it("honours the HTTP-date form the same way", async () => {
     const { waits, wait } = recorder();
     const at = new Date(NOW + 6_000).toUTCString();
-    const fn = vi.fn(async () => {
-      throw new VendorError(429, at);
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(429, at));
     });
     await expect(withRetry("t", "transient", fn, { random: () => 1, wait, now })).rejects.toThrow();
     expect(waits).toEqual([6_000, 6_000]);
@@ -441,8 +441,8 @@ describe("withRetry honouring Retry-After", () => {
 
   it("never parks longer than the cap, however long the vendor asks", async () => {
     const { waits, wait } = recorder();
-    const fn = vi.fn(async () => {
-      throw new VendorError(429, "3600");
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(429, "3600"));
     });
     await expect(withRetry("t", "transient", fn, { random: () => 1, wait, now })).rejects.toThrow();
     expect(waits).toEqual([MAX_RETRY_AFTER_MS, MAX_RETRY_AFTER_MS]);
@@ -451,8 +451,8 @@ describe("withRetry honouring Retry-After", () => {
 
   it("leaves the backoff untouched when the vendor sent no header", async () => {
     const { waits, wait } = recorder();
-    const fn = vi.fn(async () => {
-      throw new VendorError(503);
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(503));
     });
     await expect(
       withRetry("t", "transient", fn, { maxAttempts: 4, random: () => 1, wait, now }),
@@ -462,8 +462,8 @@ describe("withRetry honouring Retry-After", () => {
 
   it("falls back to the backoff on a malformed header rather than guessing", async () => {
     const { waits, wait } = recorder();
-    const fn = vi.fn(async () => {
-      throw new VendorError(503, "whenever");
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(503, "whenever"));
     });
     await expect(
       withRetry("t", "transient", fn, { maxAttempts: 4, random: () => 1, wait, now }),
@@ -478,8 +478,8 @@ describe("withRetry honouring Retry-After", () => {
    */
   it("does not retry a create on a 5xx even when it carries a Retry-After", async () => {
     const { waits, wait } = recorder();
-    const fn = vi.fn(async () => {
-      throw new VendorError(502, "1");
+    const fn = vi.fn(() => {
+      return Promise.reject(new VendorError(502, "1"));
     });
     await expect(
       withRetry("publish", "rejected-only", fn, { random: () => 1, wait, now }),

@@ -31,7 +31,7 @@ function jsonResponse(status: number, body: unknown): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => JSON.stringify(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
   } as unknown as Response;
 }
 
@@ -40,7 +40,7 @@ function emptyResponse(status: number): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => "",
+    text: () => Promise.resolve(""),
   } as unknown as Response;
 }
 
@@ -49,7 +49,7 @@ const TOKEN = "test-access-token";
 describe("x client", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
-    setXTokenResolver(async () => TOKEN);
+    setXTokenResolver(() => Promise.resolve(TOKEN));
   });
 
   afterEach(() => {
@@ -64,7 +64,7 @@ describe("x client", () => {
     });
 
     it("throws when the resolver returns an empty token", async () => {
-      setXTokenResolver(async () => "");
+      setXTokenResolver(() => Promise.resolve(""));
       await expect(getMe()).rejects.toThrow(/empty token/);
     });
 
@@ -88,9 +88,9 @@ describe("x client", () => {
         jsonResponse(200, { data: { id: "1", username: "examplebrand" } }),
       );
       let calls = 0;
-      setXTokenResolver(async () => {
+      setXTokenResolver(() => {
         calls += 1;
-        return `token-${calls}`;
+        return Promise.resolve(`token-${calls}`);
       });
 
       await getMe();
@@ -422,7 +422,7 @@ describe("x client", () => {
       (fetch as unknown as Mock).mockResolvedValue({
         ok: true,
         status: 200,
-        text: async () => "<html>not json</html>",
+        text: () => Promise.resolve("<html>not json</html>"),
       });
       const err = await getMe().catch((e: unknown) => e);
       expect(String(err)).toMatch(/expected JSON/);
@@ -443,7 +443,7 @@ describe("x client", () => {
         ok: false,
         status: 429,
         headers: new Headers({ "retry-after": "17" }),
-        text: async () => "Too Many Requests",
+        text: () => Promise.resolve("Too Many Requests"),
       });
       await expect(getMe()).rejects.toMatchObject({ status: 429, retryAfter: "17" });
     });
@@ -453,7 +453,7 @@ describe("x client", () => {
         ok: false,
         status: 503,
         headers: new Headers(),
-        text: async () => "unavailable",
+        text: () => Promise.resolve("unavailable"),
       });
       await expect(getMe()).rejects.toMatchObject({ status: 503, retryAfter: null });
     });

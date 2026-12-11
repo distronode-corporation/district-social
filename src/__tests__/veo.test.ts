@@ -43,7 +43,7 @@ beforeEach(() => {
   setEngineDeployment({ vertexProject: FIXTURE_GCP_PROJECT });
   mockGetAccessToken.mockReset();
   mockGetAccessToken.mockResolvedValue("fake-adc-token");
-  fetchMock = vi.fn(async () => jsonResponse({ name: "projects/p/locations/us-central1/publishers/google/models/m/operations/op-1" }));
+  fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ name: "projects/p/locations/us-central1/publishers/google/models/m/operations/op-1" })));
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -163,7 +163,7 @@ describe("startVideoGeneration", () => {
   });
 
   it("throws VeoError, not a silent failure, when the response carries no operation name", async () => {
-    fetchMock.mockImplementation(async () => jsonResponse({}));
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({})));
     await expect(startVideoGeneration(MINIMAL)).rejects.toThrow(VeoError);
     await expect(startVideoGeneration(MINIMAL)).rejects.toThrow(/no operation name/);
   });

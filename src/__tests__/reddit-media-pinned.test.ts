@@ -114,9 +114,9 @@ describe("reddit image upload: the asset fetch with a pinned dispatcher", () => 
   it("does not follow a redirect toward a private address, and keeps the self post", async () => {
     const pinned = dispatcher();
     h.prepare.mockResolvedValue({ dispatcher: pinned, redirect: "error" });
-    fetchMock().mockImplementation(async (_url, init) => {
-      if (init?.redirect === "error") throw new TypeError("unexpected redirect");
-      return new Response(null, { status: 302, headers: { location: "https://169.254.169.254/latest/meta-data/" } });
+    fetchMock().mockImplementation((_url, init) => {
+      if (init?.redirect === "error") return Promise.reject(new TypeError("unexpected redirect"));
+      return Promise.resolve(new Response(null, { status: 302, headers: { location: "https://169.254.169.254/latest/meta-data/" } }));
     });
 
     await redditTransport.publishNow(input());

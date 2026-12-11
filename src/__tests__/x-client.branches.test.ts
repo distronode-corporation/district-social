@@ -54,7 +54,7 @@ function jsonResponse(status: number, body: unknown, headers?: Record<string, st
     ok: status >= 200 && status < 300,
     status,
     headers: new Headers(headers ?? {}),
-    text: async () => JSON.stringify(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
   } as unknown as Response;
 }
 
@@ -64,7 +64,7 @@ function textResponse(status: number, body: string, headers?: Record<string, str
     ok: status >= 200 && status < 300,
     status,
     headers: new Headers(headers ?? {}),
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -110,7 +110,7 @@ describe("x client failure vocabulary", () => {
   beforeEach(() => {
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    setXTokenResolver(async () => TOKEN);
+    setXTokenResolver(() => Promise.resolve(TOKEN));
   });
 
   afterEach(() => {

@@ -79,7 +79,7 @@ function bodyOfCall(index: number): URLSearchParams {
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-  setThreadsCredentialsResolver(async () => ({ appSecret: SECRET, accessToken: TOKEN, userId: USER_ID }));
+  setThreadsCredentialsResolver(() => Promise.resolve({ appSecret: SECRET, accessToken: TOKEN, userId: USER_ID }));
 });
 
 afterEach(() => {
@@ -306,7 +306,7 @@ describe("container status when the vendor says nothing useful", () => {
   it("gives up loudly instead of publishing when every status check comes back blank", async () => {
     // A fresh Response per call: a Response body reads once, so a shared
     // mockResolvedValue would hand back an already-consumed body on poll two.
-    fetchMock.mockImplementation(async () => jsonResponse({}));
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({})));
     await expect(pollContainerUntilFinished("c1", { maxAttempts: 2, intervalMs: 0 })).rejects.toThrow(
       /still IN_PROGRESS/,
     );

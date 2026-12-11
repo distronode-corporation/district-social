@@ -45,7 +45,7 @@ function textResponse(status: number, body: string, headers: Record<string, stri
     ok: status >= 200 && status < 300,
     status,
     headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -59,7 +59,7 @@ function s3Response(status: number): Response {
     ok: status >= 200 && status < 300,
     status,
     headers: { get: () => null },
-    text: async () => "",
+    text: () => Promise.resolve(""),
   } as unknown as Response;
 }
 
@@ -67,7 +67,7 @@ const TOKEN = "test-access-token";
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn<FetchFn>());
-  setRedditTokenResolver(async () => TOKEN);
+  setRedditTokenResolver(() => Promise.resolve(TOKEN));
   setEngineDeployment({ redditUserAgent: FIXTURE_REDDIT_USER_AGENT });
 });
 
@@ -414,12 +414,12 @@ describe("getLinkFlair hostile input", () => {
 });
 
 describe("redditMediaUploadEnabled", () => {
-  it("is off by default, because the endpoint is undocumented", async () => {
+  it("is off by default, because the endpoint is undocumented", () => {
     vi.stubEnv("SOCIALMETA_REDDIT_MEDIA_UPLOAD", "");
     expect(redditMediaUploadEnabled()).toBe(false);
   });
 
-  it("is on only for the exact opt-in value", async () => {
+  it("is on only for the exact opt-in value", () => {
     vi.stubEnv("SOCIALMETA_REDDIT_MEDIA_UPLOAD", "1");
     expect(redditMediaUploadEnabled()).toBe(true);
 

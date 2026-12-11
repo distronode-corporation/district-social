@@ -30,7 +30,7 @@ function jsonResponse(status: number, body: unknown): Response {
     ok: status >= 200 && status < 300,
     status,
     headers: { get: () => null },
-    text: async () => JSON.stringify(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
   } as unknown as Response;
 }
 
@@ -39,7 +39,7 @@ function emptyResponse(status: number): Response {
     ok: status >= 200 && status < 300,
     status,
     headers: { get: () => null },
-    text: async () => "",
+    text: () => Promise.resolve(""),
   } as unknown as Response;
 }
 
@@ -49,13 +49,13 @@ function sessionResponse(status: number, location: string | null): Response {
     ok: status >= 200 && status < 300,
     status,
     headers: { get: (name: string) => (name.toLowerCase() === "location" ? location : null) },
-    text: async () => "",
+    text: () => Promise.resolve(""),
   } as unknown as Response;
 }
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
-  setYouTubeTokenResolver(async () => TOKEN);
+  setYouTubeTokenResolver(() => Promise.resolve(TOKEN));
 });
 
 describe("youtube client", () => {
@@ -66,12 +66,12 @@ describe("youtube client", () => {
     });
 
     it("throws when the resolver returns an empty token", async () => {
-      setYouTubeTokenResolver(async () => "");
+      setYouTubeTokenResolver(() => Promise.resolve(""));
       await expect(getVideos(["v1"])).rejects.toThrow(/empty token/);
     });
 
     it("calls the resolver fresh on every request rather than caching it", async () => {
-      const resolver = vi.fn(async () => TOKEN);
+      const resolver = vi.fn(() => Promise.resolve(TOKEN));
       setYouTubeTokenResolver(resolver);
       (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, { items: [] }));
       await getVideos(["v1"]);

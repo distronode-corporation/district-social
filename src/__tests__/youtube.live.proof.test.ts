@@ -100,7 +100,7 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
  */
 function tokenResolver(): () => Promise<string> {
   const direct = process.env.YOUTUBE_ACCESS_TOKEN;
-  if (direct) return async () => direct;
+  if (direct) return () => Promise.resolve(direct);
 
   const env = requireEnv(["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"]);
   let minted: Promise<string> | null = null;

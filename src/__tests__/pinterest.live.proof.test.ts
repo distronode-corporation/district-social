@@ -104,7 +104,7 @@ describe.runIf(enabled)("pinterest transport live proof", () => {
   });
 
   beforeEach(() => {
-    setPinterestTokenResolver(async () => env.PINTEREST_TOKEN);
+    setPinterestTokenResolver(() => Promise.resolve(env.PINTEREST_TOKEN));
   });
 
   /**

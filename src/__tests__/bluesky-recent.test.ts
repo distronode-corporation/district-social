@@ -20,10 +20,11 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
     constructor(serviceUrl: URL) {
       this.serviceUrl = serviceUrl;
     }
-    login = async () => {
+    login = () => {
       this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
+      return Promise.resolve();
     };
-    resumeSession = async () => undefined;
+    resumeSession = () => Promise.resolve(undefined);
     get hasSession() {
       return Boolean(this.session);
     }
@@ -48,7 +49,7 @@ import { BlueskyError, listRecentPosts, setBlueskyCredentialsResolver } from "..
 beforeEach(() => {
   mockListRecords.mockReset();
   agentDid.value = "did:plc:me";
-  setBlueskyCredentialsResolver(async () => ({ identifier: "example.com", password: "app-password" }));
+  setBlueskyCredentialsResolver(() => Promise.resolve({ identifier: "example.com", password: "app-password" }));
 });
 
 afterEach(() => setBlueskyCredentialsResolver(null));

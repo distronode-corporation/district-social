@@ -40,7 +40,7 @@ function textResponse(status: number, body: string): Response {
     ok: status >= 200 && status < 300,
     status,
     headers: { get: () => null },
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -89,7 +89,7 @@ function calledUrl(): URL {
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn<FetchFn>());
-  setYouTubeTokenResolver(async () => TOKEN);
+  setYouTubeTokenResolver(() => Promise.resolve(TOKEN));
 });
 
 afterEach(() => {

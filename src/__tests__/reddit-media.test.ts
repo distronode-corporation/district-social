@@ -88,7 +88,7 @@ beforeEach(() => {
   // reads headers and streams the body, and a body can be read once.
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))),
+    vi.fn(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3])))),
   );
   process.env.SOCIALMETA_REDDIT_MEDIA_UPLOAD = "1";
 });
@@ -141,7 +141,7 @@ describe("reddit media upload", () => {
    */
   it("degrades to a self post when the asset URL itself answers an error", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("not found", { status: 404 })));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("not found", { status: 404 }))));
 
     await redditTransport.publishNow(input({ content: "", media: [image()] }));
 
@@ -271,7 +271,7 @@ describe("reddit media upload: the asset fetch", () => {
     const body = new ReadableStream<Uint8Array>({ pull: pulled });
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(body, { headers: { "content-length": String(MEDIA_FETCH_MAX_BYTES + 1) } })),
+      vi.fn(() => Promise.resolve(new Response(body, { headers: { "content-length": String(MEDIA_FETCH_MAX_BYTES + 1) } }))),
     );
 
     await redditTransport.publishNow(input({ content: "", media: [image()] }));
@@ -293,7 +293,7 @@ describe("reddit media upload: the asset fetch", () => {
   it("refuses a streamed body that outgrows the byte cap", async () => {
     mf.maxBytes = 4;
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1, 2, 3, 4, 5, 6]))));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3, 4, 5, 6])))));
 
     await redditTransport.publishNow(input({ content: "", media: [image()] }));
 

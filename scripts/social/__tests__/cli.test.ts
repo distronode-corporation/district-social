@@ -153,9 +153,9 @@ describe("wireSecrets", () => {
     const wireSecrets = vi.fn(() => {
       order.push("wire");
     });
-    h.request.mockImplementation(async () => {
+    h.request.mockImplementation(() => {
       order.push("request");
-      return { drafts: [] };
+      return Promise.resolve({ drafts: [] });
     });
     await runWith({ ...DEPS, wireSecrets }, "list");
     expect(order).toEqual(["wire", "request"]);
@@ -166,8 +166,8 @@ describe("new", () => {
   it("builds the body from the API's fields only, with flags, uploads and aliases resolved", async () => {
     const img = file("card.png", "png");
     const renders = file("renders.json", JSON.stringify({ li: { content: "LI", mediaIndices: [0] } }));
-    h.request.mockImplementation(async (_method: string, p: string) =>
-      p === "/media" ? { asset: { id: "a-up" } } : view({ approvals: [] }),
+    h.request.mockImplementation((_method: string, p: string) =>
+      Promise.resolve(p === "/media" ? { asset: { id: "a-up" } } : view({ approvals: [] })),
     );
     await run(
       "new",
@@ -227,9 +227,9 @@ describe("new", () => {
       }),
     );
     let n = 0;
-    h.request.mockImplementation(async (_m: string, p: string, body: FormData) => {
-      if (p === "/media") return { asset: { id: `up${n++}:${(body.get("altText") as string | null) ?? "-"}` } };
-      return view();
+    h.request.mockImplementation((_m: string, p: string, body: FormData) => {
+      if (p === "/media") return Promise.resolve({ asset: { id: `up${n++}:${(body.get("altText") as string | null) ?? "-"}` } });
+      return Promise.resolve(view());
     });
     await run("new", "--spec", spec, "--title", "flag title", "--json");
     expect(h.request).toHaveBeenLastCalledWith("POST", "/drafts", {

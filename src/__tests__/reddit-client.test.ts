@@ -35,7 +35,7 @@ function jsonResponse(status: number, body: unknown): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => JSON.stringify(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
   } as unknown as Response;
 }
 
@@ -43,7 +43,7 @@ function textResponse(status: number, body: string): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -56,7 +56,7 @@ const TOKEN = "test-access-token";
 describe("reddit client", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
-    setRedditTokenResolver(async () => TOKEN);
+    setRedditTokenResolver(() => Promise.resolve(TOKEN));
     setEngineDeployment({ redditUserAgent: FIXTURE_REDDIT_USER_AGENT });
     delete process.env.SOCIALMETA_REDDIT_USER_AGENT;
   });
@@ -73,7 +73,7 @@ describe("reddit client", () => {
     });
 
     it("throws when the resolver returns an empty token", async () => {
-      setRedditTokenResolver(async () => "");
+      setRedditTokenResolver(() => Promise.resolve(""));
       await expect(getMe()).rejects.toThrow(/empty token/);
     });
 
@@ -280,11 +280,11 @@ describe("reddit client", () => {
     });
 
     it("chunks a large batch at 100 fullnames per call", async () => {
-      fetchMock().mockImplementation(async (url: string) => {
+      fetchMock().mockImplementation((url: string) => {
         const ids = new URL(url).searchParams.get("id")!.split(",");
-        return jsonResponse(200, {
+        return Promise.resolve(jsonResponse(200, {
           data: { children: ids.map((id) => ({ kind: "t3", data: { id, name: id } })) },
-        });
+        }));
       });
       const refs = Array.from({ length: 150 }, (_, i) => `t3_${i}`);
       const found = await getInfo(refs);

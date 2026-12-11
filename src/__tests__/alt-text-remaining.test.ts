@@ -41,14 +41,14 @@ function image(url: string, altText?: string): MediaAsset {
 let fetchMock: Mock;
 
 beforeEach(() => {
-  fetchMock = vi.fn(async () => jsonResponse({ id: "1", post_id: `${PAGE_ID}_1` }));
+  fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ id: "1", post_id: `${PAGE_ID}_1` })));
   vi.stubGlobal("fetch", fetchMock);
-  setMetaCredentialsResolver(async () => ({
+  setMetaCredentialsResolver(() => Promise.resolve({
     appSecret: "meta-secret",
     pageToken: "page-token",
     pageId: PAGE_ID,
   }));
-  setXTokenResolver(async () => "x-token");
+  setXTokenResolver(() => Promise.resolve("x-token"));
 });
 
 afterEach(() => {

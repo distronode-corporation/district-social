@@ -462,10 +462,10 @@ describe("facebook transport", () => {
 
     it("reconciles a Reel by its publishing phase, not by the node existing", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      graphRequestMock.mockImplementation(async (id: string) =>
-        id === "v-live"
+      graphRequestMock.mockImplementation((id: string) =>
+        Promise.resolve(id === "v-live"
           ? { status: { publishing_phase: { status: "complete" } } }
-          : { status: { publishing_phase: { status: "not_started" } } },
+          : { status: { publishing_phase: { status: "not_started" } } }),
       );
 
       const facts = await facebookTransport.postFacts(["reel:v-live", "reel:v-draft"]);
@@ -564,9 +564,9 @@ describe("facebook transport", () => {
     });
 
     /** DELETE answers "does not exist"; every read (the Page probe) succeeds. */
-    const goneButPageReadable = async (_id: string, opts?: { method?: string }) => {
-      if (opts?.method === "DELETE") throw notFound();
-      return { id: "page-1" };
+    const goneButPageReadable = (_id: string, opts?: { method?: string }) => {
+      if (opts?.method === "DELETE") return Promise.reject(notFound());
+      return Promise.resolve({ id: "page-1" });
     };
 
     it("treats an already-gone post (confirmed \"does not exist\") as SUCCESS, not a failure", async () => {

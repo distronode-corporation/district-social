@@ -46,10 +46,10 @@ function transportWith(listBoards: DirectTransport["listBoards"]): DirectTranspo
   return {
     platform: "pinterest",
     channelRules: () => ({ maxLength: 800, countMode: "utf16" }),
-    connectStatus: async () => ({ connected: true, accountId: "acct", displayName: "Acme" }),
-    publishNow: async () => ({ ref: "pin-1" }),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: "acct", displayName: "Acme" }),
+    publishNow: () => Promise.resolve({ ref: "pin-1" }),
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r) => `https://www.pinterest.com/pin/${r}/`,
     listBoards,
   };
@@ -67,7 +67,7 @@ afterEach(() => {
 /** Cut Pinterest over: register a transport AND set the override. */
 function cutOver(listBoards: DirectTransport["listBoards"]) {
   registerTransport(transportWith(listBoards));
-  setTransportOverridesResolver(async () => ({ pinterest: "direct" }));
+  setTransportOverridesResolver(() => Promise.resolve({ pinterest: "direct" }));
 }
 
 describe("board routing", () => {

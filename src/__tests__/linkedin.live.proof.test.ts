@@ -81,7 +81,7 @@ describe.runIf(enabled)("linkedin transport live proof", () => {
   beforeEach(() => {
     // Order matters: setLinkedInTokenResolver CLEARS the cached org URN, so
     // pinning the org first would be undone by it.
-    setLinkedInTokenResolver(async () => env.LINKEDIN_TOKEN);
+    setLinkedInTokenResolver(() => Promise.resolve(env.LINKEDIN_TOKEN));
     setLinkedInOrganizationId(env.LINKEDIN_ORG_ID);
   });
 

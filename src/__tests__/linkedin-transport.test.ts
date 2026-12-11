@@ -40,6 +40,7 @@ import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 import { FIXTURE_LINKEDIN_ORG_URN } from "./helpers/fixtures.js";
 import { stringContaining, objectContaining } from "./helpers/matchers.js";
+import { rejectingWith } from "./helpers/rejection.js";
 
 const getOrganizationUrnMock = getOrganizationUrn as unknown as Mock;
 const assertLinkedInTokenMock = assertLinkedInToken as unknown as Mock;
@@ -173,7 +174,7 @@ describe("linkedin transport", () => {
       // A real Response: the shared media fetch streams res.body under a byte
       // cap (media-fetch.ts), so a plain { ok, arrayBuffer } object can no
       // longer stand in for what fetch actually returns.
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
       initializeImageUploadMock.mockResolvedValue({
         uploadUrl: "https://www.linkedin.com/dms-uploads/abc",
         image: "urn:li:image:abc",
@@ -226,7 +227,7 @@ describe("linkedin transport", () => {
     });
 
     it("still publishes normally with exactly one image", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       initializeImageUploadMock.mockResolvedValue({ uploadUrl: "https://www.linkedin.com/dms-uploads/x", image: "urn:li:image:x" });
       uploadImageBytesMock.mockResolvedValue(undefined);
       createPostMock.mockResolvedValue({ ref: "urn:li:share:1" });
@@ -362,11 +363,11 @@ describe("linkedin transport", () => {
     it("falls back to one GET per post when the batch is refused with 403", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       getPostsBatchMock.mockRejectedValue(new LinkedInError(403, "BATCH_GET not allowed", "GET", "/posts"));
-      getPostMock.mockImplementation(async (ref: string) => {
-        if (ref === "urn:li:share:gone") throw new LinkedInError(404, "", "GET", "/posts/x");
-        if (ref === "urn:li:share:flaky") throw new LinkedInError(500, "boom", "GET", "/posts/x");
-        if (ref === "urn:li:share:odd") throw "socket closed" as unknown; // not an Error, on purpose
-        return true;
+      getPostMock.mockImplementation((ref: string) => {
+        if (ref === "urn:li:share:gone") return Promise.reject(new LinkedInError(404, "", "GET", "/posts/x"));
+        if (ref === "urn:li:share:flaky") return Promise.reject(new LinkedInError(500, "boom", "GET", "/posts/x"));
+        if (ref === "urn:li:share:odd") return rejectingWith("socket closed");
+        return Promise.resolve(true);
       });
       const facts = await linkedinTransport.postFacts([
         "urn:li:share:live",
@@ -428,7 +429,7 @@ describe("linkedin transport: non-Error failures and sparse vendor bodies", () =
   });
 
   it("refuses to post when the media host answers non-2xx, before touching LinkedIn", async () => {
-    fetchMock().mockResolvedValue({ ok: false, status: 403, arrayBuffer: async () => new ArrayBuffer(0) });
+    fetchMock().mockResolvedValue({ ok: false, status: 403, arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) });
 
     await expect(linkedinTransport.publishNow(input({ media: [media()] }))).rejects.toThrow(
       "linkedin: failed to fetch media asset (403): https://cdn.example.com/card.png",
@@ -438,7 +439,7 @@ describe("linkedin transport: non-Error failures and sparse vendor bodies", () =
   });
 
   it("uploads a GIF through the image path", async () => {
-    fetchMock().mockImplementation(async () => new Response(new Uint8Array([9])));
+    fetchMock().mockImplementation(() => Promise.resolve(new Response(new Uint8Array([9]))));
     initializeImageUploadMock.mockResolvedValue({ uploadUrl: "https://up.example/g", image: "urn:li:image:g" });
     uploadImageBytesMock.mockResolvedValue(undefined);
     createPostMock.mockResolvedValue({ ref: "urn:li:share:gif" });

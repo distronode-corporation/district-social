@@ -18,3 +18,13 @@ export async function rejectionOf<E>(
   }
   throw new Error(`expected a ${type.name} rejection, but the promise resolved`);
 }
+
+/**
+ * A promise that rejects with `value`, which need not be an Error: for the
+ * paths that handle a rejection that is a bare string.
+ */
+export function rejectingWith(value: unknown): Promise<never> {
+  return Promise.resolve().then(() => {
+    throw value;
+  });
+}

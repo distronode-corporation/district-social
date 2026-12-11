@@ -61,10 +61,10 @@ function fakeTransport(platform: Platform): DirectTransport {
   return {
     platform,
     channelRules: () => ({ maxLength: 300, countMode: "utf16" }),
-    connectStatus: async () => ({ connected: true, accountId: "acct", displayName: "Test" }),
-    publishNow: async () => ({ ref: "ref-1" }),
-    deletePost: async () => undefined,
-    postFacts: async () => new Map(),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: "acct", displayName: "Test" }),
+    publishNow: () => Promise.resolve({ ref: "ref-1" }),
+    deletePost: () => Promise.resolve(undefined),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (ref) => `https://example.test/${ref}`,
   };
 }
@@ -212,25 +212,25 @@ describe("transport registry", () => {
     registerTransport(fakeTransport("bluesky"));
     expect(await directTransportFor("bluesky")).toBeNull();
 
-    setTransportOverridesResolver(async () => ({ bluesky: "direct" }));
+    setTransportOverridesResolver(() => Promise.resolve({ bluesky: "direct" }));
     expect(await directTransportFor("bluesky")).not.toBeNull();
   });
 
   it("returns null for a platform with an override but no transport", async () => {
-    setTransportOverridesResolver(async () => ({ linkedin: "direct" }));
+    setTransportOverridesResolver(() => Promise.resolve({ linkedin: "direct" }));
     expect(await directTransportFor("linkedin")).toBeNull();
   });
 
   it("prefers the env override over the resolver", async () => {
     registerTransport(fakeTransport("bluesky"));
-    setTransportOverridesResolver(async () => ({ bluesky: "postiz" }));
+    setTransportOverridesResolver(() => Promise.resolve({ bluesky: "postiz" }));
     process.env.SOCIALMETA_TRANSPORT_OVERRIDES = JSON.stringify({ bluesky: "direct" });
     expect(await directTransportFor("bluesky")).not.toBeNull();
   });
 
   it("ignores a malformed env override instead of failing the publish", async () => {
     registerTransport(fakeTransport("bluesky"));
-    setTransportOverridesResolver(async () => ({ bluesky: "direct" }));
+    setTransportOverridesResolver(() => Promise.resolve({ bluesky: "direct" }));
     process.env.SOCIALMETA_TRANSPORT_OVERRIDES = "{not json";
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     // Falls through to the resolver rather than throwing or hard-defaulting.
@@ -260,7 +260,7 @@ describe("transport registry", () => {
    */
   it("falls through to the resolver when the env override is valid JSON but not an object", async () => {
     registerTransport(fakeTransport("bluesky"));
-    setTransportOverridesResolver(async () => ({ bluesky: "direct" }));
+    setTransportOverridesResolver(() => Promise.resolve({ bluesky: "direct" }));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     for (const raw of ["null", "7", '"direct"']) {
@@ -272,8 +272,8 @@ describe("transport registry", () => {
 
   it("degrades to the aggregator when the resolver throws", async () => {
     registerTransport(fakeTransport("bluesky"));
-    setTransportOverridesResolver(async () => {
-      throw new Error("db down");
+    setTransportOverridesResolver(() => {
+      return Promise.reject(new Error("db down"));
     });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(await directTransportFor("bluesky")).toBeNull();
@@ -284,7 +284,7 @@ describe("transport registry", () => {
     // This is what makes rollback safe: flipping the override back must not
     // strand in-flight pending legs, so publish-due keys off registration only.
     registerTransport(fakeTransport("bluesky"));
-    setTransportOverridesResolver(async () => ({ bluesky: "postiz" }));
+    setTransportOverridesResolver(() => Promise.resolve({ bluesky: "postiz" }));
     expect(await directTransportFor("bluesky")).toBeNull();
     expect(registeredTransportFor("bluesky")).not.toBeNull();
     expect(registeredPlatforms()).toEqual(["bluesky"]);
@@ -292,7 +292,7 @@ describe("transport registry", () => {
 
   it("resetTransports clears registrations and the resolver", async () => {
     registerTransport(fakeTransport("bluesky"));
-    setTransportOverridesResolver(async () => ({ bluesky: "direct" }));
+    setTransportOverridesResolver(() => Promise.resolve({ bluesky: "direct" }));
     resetTransports();
     expect(registeredTransportFor("bluesky")).toBeNull();
     expect(registeredPlatforms()).toEqual([]);
@@ -311,10 +311,10 @@ function fakeAggregator(id: string, platforms: Platform[]): Aggregator {
     id,
     platforms: () => platforms,
     channelRules: () => ({ maxLength: 300, countMode: "utf16" }),
-    connectStatus: async () => ({ connected: true, accountId: id, displayName: id }),
-    publishNow: async () => ({ ref: "x" }),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: id, displayName: id }),
+    publishNow: () => Promise.resolve({ ref: "x" }),
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (_p, ref) => `https://example.test/${ref}`,
   };
 }
@@ -492,7 +492,7 @@ describe("stateEntryLike / liveEntryLike", () => {
 describe("route resolution", () => {
   it("routes direct only when the mode says direct", async () => {
     registerTransport(fakeTransport("bluesky"));
-    setTransportOverridesResolver(async () => ({ bluesky: "direct" }));
+    setTransportOverridesResolver(() => Promise.resolve({ bluesky: "direct" }));
     const route = await resolveRoute("bluesky");
     expect(route.kind).toBe("direct");
   });
@@ -500,10 +500,10 @@ describe("route resolution", () => {
   it("routes to an aggregator only when the mode says aggregator", async () => {
     registerAggregator(fakeAggregator("holdingpen", ["reddit"]));
     // Registration alone must not route anything, same rule as direct.
-    setTransportOverridesResolver(async () => ({}));
+    setTransportOverridesResolver(() => Promise.resolve({}));
     expect((await resolveRoute("reddit")).kind).toBe("no-route");
 
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator" }));
     const route = await resolveRoute("reddit");
     expect(route.kind).toBe("aggregator");
   });
@@ -512,7 +512,7 @@ describe("route resolution", () => {
     // Publishing from an account the operator did not choose is worse than not
     // publishing: it is found late, and from the wrong identity.
     registerAggregator(fakeAggregator("holdingpen", ["reddit"]));
-    setTransportOverridesResolver(async () => ({ reddit: "direct" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "direct" }));
     const route = await resolveRoute("reddit");
     expect(route).toEqual({ kind: "no-route", reason: "direct-unregistered" });
   });
@@ -521,7 +521,7 @@ describe("route resolution", () => {
     // "twitter", not "x": "x" is not a Platform, so the override lookup missed
     // entirely and this line reached `not-routed` as an UNKNOWN key rather than
     // through the "off" mode it means to exercise. Same assertion, real path.
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator", twitter: "off" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator", twitter: "off" }));
     expect(await resolveRoute("reddit")).toEqual({
       kind: "no-route",
       reason: "aggregator-unregistered",
@@ -536,7 +536,7 @@ describe("route resolution", () => {
     expect((await resolveRoute("reddit")).kind).toBe("aggregator");
   });
 
-  it("resetTransports clears aggregators too", async () => {
+  it("resetTransports clears aggregators too", () => {
     registerAggregator(fakeAggregator("holdingpen", ["reddit"]));
     resetTransports();
     expect(registeredAggregatorFor("reddit")).toBeNull();
@@ -598,13 +598,13 @@ describe("multiple aggregators", () => {
   it("routes to the aggregator the mode names", async () => {
     registerAggregator(fakeAggregator("zernio", ["reddit"]));
     registerAggregator(fakeAggregator("ayrshare", ["reddit"]));
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:ayrshare" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:ayrshare" }));
 
     const route = await resolveRoute("reddit");
     expect(route).toMatchObject({ kind: "aggregator", aggregator: { id: "ayrshare" } });
   });
 
-  it("registering a second aggregator does not steal the first one's platforms", async () => {
+  it("registering a second aggregator does not steal the first one's platforms", () => {
     registerAggregator(fakeAggregator("zernio", ["reddit", "pinterest"]));
     registerAggregator(fakeAggregator("ayrshare", ["reddit"]));
 
@@ -619,7 +619,7 @@ describe("multiple aggregators", () => {
    */
   it("refuses bare 'aggregator' once more than one holds the platform", async () => {
     registerAggregator(fakeAggregator("zernio", ["reddit"]));
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator" }));
     // One holder: unambiguous, so the legacy bare value keeps working.
     expect((await resolveRoute("reddit")).kind).toBe("aggregator");
 
@@ -632,7 +632,7 @@ describe("multiple aggregators", () => {
 
   it("does not fall back to the other vendor when the named one lacks the platform", async () => {
     registerAggregator(fakeAggregator("zernio", ["reddit"]));
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:ayrshare" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:ayrshare" }));
 
     expect(await resolveRoute("reddit")).toEqual({
       kind: "no-route",
@@ -649,7 +649,7 @@ describe("multiple aggregators", () => {
 describe("routeTransportFor", () => {
   it("stamps a direct leg with the platform namespace", async () => {
     registerTransport(fakeTransport("bluesky"));
-    setTransportOverridesResolver(async () => ({ bluesky: "direct" }));
+    setTransportOverridesResolver(() => Promise.resolve({ bluesky: "direct" }));
 
     const routed = (await routeTransportFor("bluesky"))!;
     expect(routed.entry("abc").raw).toBe("bluesky:abc");
@@ -663,7 +663,7 @@ describe("routeTransportFor", () => {
    */
   it("stamps an aggregator leg with via:<id>, not with the bare platform", async () => {
     registerAggregator(fakeAggregator("zernio", ["reddit"]));
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:zernio" }));
 
     const routed = (await routeTransportFor("reddit"))!;
     expect(routed.entry("t3_abc").raw).toBe("via:zernio:reddit:t3_abc");
@@ -671,7 +671,7 @@ describe("routeTransportFor", () => {
   });
 
   it("answers null when there is no route, so callers cannot publish by accident", async () => {
-    setTransportOverridesResolver(async () => ({ reddit: "off" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "off" }));
     expect(await routeTransportFor("reddit")).toBeNull();
   });
 
@@ -679,7 +679,7 @@ describe("routeTransportFor", () => {
     const agg = fakeAggregator("zernio", ["reddit"]);
     agg.channelRules = () => ({ maxLength: 42, countMode: "utf16" });
     registerAggregator(agg);
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:zernio" }));
 
     const routed = (await routeTransportFor("reddit"))!;
     expect(routed.transport.channelRules().maxLength).toBe(42);
@@ -695,7 +695,7 @@ describe("routeTransportFor", () => {
 describe("transportForEntry", () => {
   it("resolves an aggregator leg by its embedded id even when the platform is now off", () => {
     registerAggregator(fakeAggregator("zernio", ["reddit"]));
-    setTransportOverridesResolver(async () => ({ reddit: "off" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "off" }));
 
     const entry = aggregatorEntry("zernio", "reddit", "t3_abc");
     expect(transportForEntry(entry)).not.toBeNull();
@@ -707,7 +707,7 @@ describe("transportForEntry", () => {
     const ayrshare = fakeAggregator("ayrshare", ["reddit"]);
     ayrshare.postUrl = (_p, ref) => `https://ayrshare.test/${ref}`;
     registerAggregator(ayrshare);
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:ayrshare" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:ayrshare" }));
 
     // The leg says zernio, so it must reach zernio however reddit is routed now.
     const old = aggregatorEntry("zernio", "reddit", "t3_abc");
@@ -716,7 +716,7 @@ describe("transportForEntry", () => {
 
   it("resolves a direct leg through the registry, ignoring the override", () => {
     registerTransport(fakeTransport("bluesky"));
-    setTransportOverridesResolver(async () => ({ bluesky: "off" }));
+    setTransportOverridesResolver(() => Promise.resolve({ bluesky: "off" }));
 
     expect(transportForEntry(directEntry("bluesky", AT_URI))).not.toBeNull();
   });
@@ -762,7 +762,7 @@ describe("aggregator bound view", () => {
   it("retries postFacts, like every direct transport", async () => {
     const postFacts = vi.fn().mockRejectedValueOnce(new Unknown("down")).mockResolvedValue(new Map());
     registerAggregator({ ...fakeAggregator("zernio", ["reddit"]), postFacts });
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:zernio" }));
 
     await (await routeTransportFor("reddit"))!.transport.postFacts(["r1"]);
     expect(postFacts).toHaveBeenCalledTimes(2);
@@ -771,7 +771,7 @@ describe("aggregator bound view", () => {
   it("does NOT retry publishNow on an unknown outcome, so nothing double-posts", async () => {
     const publishNow = vi.fn().mockRejectedValue(new Unknown("down"));
     registerAggregator({ ...fakeAggregator("zernio", ["reddit"]), publishNow });
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:zernio" }));
 
     const routed = (await routeTransportFor("reddit"))!;
     await expect(routed.transport.publishNow({} as never)).rejects.toThrow("down");
@@ -781,7 +781,7 @@ describe("aggregator bound view", () => {
   it("makes an accepted publish with no ref an unknown outcome", async () => {
     const publishNow = vi.fn().mockResolvedValue({ ref: "" });
     registerAggregator({ ...fakeAggregator("zernio", ["reddit"]), publishNow });
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:zernio" }));
 
     const routed = (await routeTransportFor("reddit"))!;
     const err = await routed.transport.publishNow({} as never).catch((e: unknown) => e);
@@ -795,7 +795,7 @@ describe("aggregator bound view", () => {
   it("passes the platform through to every method", async () => {
     const deletePost = vi.fn().mockResolvedValue(undefined);
     registerAggregator({ ...fakeAggregator("zernio", ["reddit", "pinterest"]), deletePost });
-    setTransportOverridesResolver(async () => ({ pinterest: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ pinterest: "aggregator:zernio" }));
 
     await (await routeTransportFor("pinterest"))!.transport.deletePost("pin-9");
     expect(deletePost).toHaveBeenCalledWith("pinterest", "pin-9");
@@ -807,7 +807,7 @@ describe("aggregator bound view", () => {
    */
   it("does not invent optional methods the aggregator did not implement", async () => {
     registerAggregator(fakeAggregator("zernio", ["reddit"]));
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:zernio" }));
 
     const { transport } = (await routeTransportFor("reddit"))!;
     expect(transport.analyticsChannel).toBeUndefined();
@@ -826,7 +826,7 @@ describe("aggregator bound view", () => {
   it("forwards optional methods that the aggregator DOES implement", async () => {
     const followerStats = vi.fn().mockResolvedValue({ followers: 3 });
     registerAggregator({ ...fakeAggregator("zernio", ["reddit"]), followerStats });
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:zernio" }));
 
     const { transport } = (await routeTransportFor("reddit"))!;
     expect(await transport.followerStats!()).toEqual({ followers: 3 });
@@ -867,7 +867,7 @@ describe("aggregator bound view", () => {
       listBoards,
       destinationRules,
     });
-    setTransportOverridesResolver(async () => ({
+    setTransportOverridesResolver(() => Promise.resolve({
       reddit: "aggregator:zernio",
       pinterest: "aggregator:zernio",
     }));
@@ -917,7 +917,7 @@ describe("aggregator bound view", () => {
     const first = fakeAggregator("zernio", ["reddit"]);
     first.postUrl = (_p, ref) => `https://first.test/${ref}`;
     registerAggregator(first);
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:zernio" }));
 
     const a = (await routeTransportFor("reddit"))!.transport;
     const b = (await routeTransportFor("reddit"))!.transport;

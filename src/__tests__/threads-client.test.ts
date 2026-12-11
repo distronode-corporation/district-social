@@ -49,9 +49,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 let fetchMock: Mock;
 
 beforeEach(() => {
-  fetchMock = vi.fn(async () => jsonResponse({ id: "123" }));
+  fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ id: "123" })));
   vi.stubGlobal("fetch", fetchMock);
-  setThreadsCredentialsResolver(async () => ({ appSecret: SECRET, accessToken: TOKEN, userId: USER_ID }));
+  setThreadsCredentialsResolver(() => Promise.resolve({ appSecret: SECRET, accessToken: TOKEN, userId: USER_ID }));
 });
 
 afterEach(() => {
@@ -91,7 +91,7 @@ describe("request plumbing (via createContainer)", () => {
   });
 
   it("resolves credentials fresh on every call rather than caching them", async () => {
-    const resolver = vi.fn(async () => ({ appSecret: SECRET, accessToken: TOKEN, userId: USER_ID }));
+    const resolver = vi.fn(() => Promise.resolve({ appSecret: SECRET, accessToken: TOKEN, userId: USER_ID }));
     setThreadsCredentialsResolver(resolver);
     await createContainer({ mediaType: "TEXT", text: "a" });
     await createContainer({ mediaType: "TEXT", text: "b" });
@@ -270,7 +270,7 @@ describe("pollContainerUntilFinished", () => {
     // A fresh Response per call — a Response body can only be read once, and
     // mockResolvedValue (unlike mockResolvedValueOnce) would otherwise hand
     // back the SAME already-consumed Response on every poll attempt.
-    fetchMock.mockImplementation(async () => jsonResponse({ status: "IN_PROGRESS" }));
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ status: "IN_PROGRESS" })));
     const done = pollContainerUntilFinished("c1", { maxAttempts: 3, intervalMs: 500 });
     const assertion = expect(done).rejects.toThrow(/still IN_PROGRESS/);
     await vi.advanceTimersByTimeAsync(500);

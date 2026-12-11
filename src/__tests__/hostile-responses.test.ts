@@ -118,18 +118,18 @@ let fetchMock: Mock;
 function serve(e: Endpoint, body: unknown): void {
   fetchMock.mockReset();
   for (const b of [...(e.before ?? []), body, ...(e.after ?? [])]) {
-    fetchMock.mockImplementationOnce(async () => respond(b, e.envelope));
+    fetchMock.mockImplementationOnce(() => Promise.resolve(respond(b, e.envelope)));
   }
   // A flow that calls more often than planned gets an empty 200, which the
   // reader under test must refuse or tolerate like any other answer.
-  fetchMock.mockImplementation(async () => respond({}, e.envelope));
+  fetchMock.mockImplementation(() => Promise.resolve(respond({}, e.envelope)));
 }
 
 async function outcome(e: Endpoint, body: unknown): Promise<{ ok: true } | { ok: false; err: unknown }> {
   // A fresh resolver clears linkedin.ts's cached organization urn, so every
   // mutation runs the same calls in the same order (beforeEach runs once per
   // test, not once per mutation in the loop).
-  linkedin.setLinkedInTokenResolver(async () => "tok");
+  linkedin.setLinkedInTokenResolver(() => Promise.resolve("tok"));
   serve(e, body);
   try {
     await e.call();
@@ -399,16 +399,16 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   setEngineDeployment({ redditUserAgent: FIXTURE_REDDIT_USER_AGENT, vertexProject: FIXTURE_GCP_PROJECT });
   mockGetAccessToken.mockResolvedValue("adc-token");
-  x.setXTokenResolver(async () => "tok");
-  reddit.setRedditTokenResolver(async () => "tok");
-  pinterest.setPinterestTokenResolver(async () => "tok");
+  x.setXTokenResolver(() => Promise.resolve("tok"));
+  reddit.setRedditTokenResolver(() => Promise.resolve("tok"));
+  pinterest.setPinterestTokenResolver(() => Promise.resolve("tok"));
   // A fresh resolver clears linkedin.ts's cached organization urn.
-  linkedin.setLinkedInTokenResolver(async () => "tok");
-  threads.setThreadsCredentialsResolver(async () => ({ appSecret: "s", accessToken: "tok", userId: "u1" }));
-  meta.setMetaCredentialsResolver(async () => ({ appSecret: "s", pageToken: "tok", pageId: "page-1", igUserId: "ig1" }));
-  tiktok.setTikTokCredentialsResolver(async () => ({ accessToken: "tok", businessId: "biz", scopes: [] }));
-  youtube.setYouTubeTokenResolver(async () => "tok");
-  zernio.setZernioTokenResolver(async () => "tok");
+  linkedin.setLinkedInTokenResolver(() => Promise.resolve("tok"));
+  threads.setThreadsCredentialsResolver(() => Promise.resolve({ appSecret: "s", accessToken: "tok", userId: "u1" }));
+  meta.setMetaCredentialsResolver(() => Promise.resolve({ appSecret: "s", pageToken: "tok", pageId: "page-1", igUserId: "ig1" }));
+  tiktok.setTikTokCredentialsResolver(() => Promise.resolve({ accessToken: "tok", businessId: "biz", scopes: [] }));
+  youtube.setYouTubeTokenResolver(() => Promise.resolve("tok"));
+  zernio.setZernioTokenResolver(() => Promise.resolve("tok"));
 });
 
 afterEach(() => {

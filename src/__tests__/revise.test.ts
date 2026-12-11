@@ -620,7 +620,7 @@ function issue(code: string, platform?: PlatformRender["platform"]): QAIssue {
 }
 
 describe("where a penalised link ends up", () => {
-  it("moves it into the thread on a platform that has one", async () => {
+  it("moves it into the thread on a platform that has one", () => {
     const draft = draftWith([
       render({ platform: "twitter", content: "Never miss a call. https://acmebrands.com" }),
     ]);
@@ -632,7 +632,7 @@ describe("where a penalised link ends up", () => {
     expect(draft.renders[0].threadItems?.join(" ")).toContain("https://acmebrands.com");
   });
 
-  it("moves it into the first comment where there is no thread", async () => {
+  it("moves it into the first comment where there is no thread", () => {
     const draft = draftWith([
       render({ platform: "facebook", content: "Never miss a call. https://acmebrands.com" }),
     ]);
@@ -643,7 +643,7 @@ describe("where a penalised link ends up", () => {
     expect(draft.renders[0].firstComment).toContain("https://acmebrands.com");
   });
 
-  it("LEAVES LinkedIn alone, because no placement escapes the penalty there", async () => {
+  it("LEAVES LinkedIn alone, because no placement escapes the penalty there", () => {
     const draft = draftWith([
       render({ platform: "linkedin", content: "Never miss a call. https://acmebrands.com" }),
     ]);
@@ -660,7 +660,7 @@ describe("where a penalised link ends up", () => {
     expect(out.changed).toEqual([]);
   });
 
-  it("points an Instagram reader at the bio, and a Pinterest reader at nothing", async () => {
+  it("points an Instagram reader at the bio, and a Pinterest reader at nothing", () => {
     const ig = draftWith([
       render({ platform: "instagram", content: "Never miss a call.\n\nhttps://acmebrands.com" }),
     ]);
@@ -679,7 +679,7 @@ describe("where a penalised link ends up", () => {
 });
 
 describe("em-dashes in every field that can hold them", () => {
-  it("strips them from the title, the first comment and the thread too", async () => {
+  it("strips them from the title, the first comment and the thread too", () => {
     const draft = draftWith([
       render({
         platform: "twitter",
@@ -700,7 +700,7 @@ describe("em-dashes in every field that can hold them", () => {
     }
   });
 
-  it("does nothing at all when no issue is mechanically fixable", async () => {
+  it("does nothing at all when no issue is mechanically fixable", () => {
     const draft = draftWith([render({ platform: "twitter", content: "Clean copy." })]);
 
     expect(applyMechanicalFixes(draft, [issue("llm-tone", "twitter")])).toEqual({
@@ -711,7 +711,7 @@ describe("em-dashes in every field that can hold them", () => {
 });
 
 describe("media rules a rule can decide correctly", () => {
-  it("drops the mismatched type where a platform cannot mix images and video", async () => {
+  it("drops the mismatched type where a platform cannot mix images and video", () => {
     const draft = draftWith(
       [render({ platform: "facebook", content: "x", mediaIndices: [0, 1, 2] })],
       [image(), video(), image()],
@@ -723,7 +723,7 @@ describe("media rules a rule can decide correctly", () => {
     expect(draft.renders[0].mediaIndices).toEqual([0, 2]);
   });
 
-  it("trims to the image maximum while leaving a video attachment alone", async () => {
+  it("trims to the image maximum while leaving a video attachment alone", () => {
     const draft = draftWith(
       [render({ platform: "twitter", content: "x", mediaIndices: [0, 1, 2, 3, 4, 5] })],
       [image(), image(), image(), image(), image(), video()],
@@ -736,7 +736,7 @@ describe("media rules a rule can decide correctly", () => {
     expect(draft.renders[0].mediaIndices).toEqual([0, 1, 2, 3, 5]);
   });
 
-  it("drops an oversized attachment where the platform can still post without it", async () => {
+  it("drops an oversized attachment where the platform can still post without it", () => {
     const draft = draftWith(
       [render({ platform: "twitter", content: "x", mediaIndices: [0, 1] })],
       [image({ size: 9 * MB }), image({ size: 1000 })],
@@ -748,7 +748,7 @@ describe("media rules a rule can decide correctly", () => {
     expect(out.applied.join(" ")).toContain("over X / Twitter's file-size limit");
   });
 
-  it("keeps the failing issue where the platform REQUIRES media", async () => {
+  it("keeps the failing issue where the platform REQUIRES media", () => {
     const draft = draftWith(
       [render({ platform: "instagram", content: "x", mediaIndices: [0] })],
       [image({ size: 90 * MB })],
@@ -764,7 +764,7 @@ describe("media rules a rule can decide correctly", () => {
 });
 
 describe("the rationale after a structural edit", () => {
-  it("appends to an existing one rather than replacing it", async () => {
+  it("appends to an existing one rather than replacing it", () => {
     const draft = draftWith([
       render({ platform: "twitter", content: "Call us — now.", rationale: "Short and direct." }),
     ]);
@@ -778,7 +778,7 @@ describe("the rationale after a structural edit", () => {
     );
   });
 
-  it("writes a fresh one where there was none", async () => {
+  it("writes a fresh one where there was none", () => {
     const draft = draftWith([render({ platform: "twitter", content: "Call us — now." })]);
 
     applyMechanicalFixes(draft, [issue("brand-em-dash", "twitter")]);

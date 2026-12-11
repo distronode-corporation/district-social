@@ -30,10 +30,10 @@ function transport(platform: Platform, maxLength: number): DirectTransport {
   return {
     platform,
     channelRules: () => ({ maxLength, countMode: "utf16" }),
-    connectStatus: async () => ({ connected: true, accountId: `${platform}-1`, displayName: platform }),
-    publishNow: async () => ({ ref: "x" }),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: `${platform}-1`, displayName: platform }),
+    publishNow: () => Promise.resolve({ ref: "x" }),
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r: string) => `https://example.test/${r}`,
   };
 }

@@ -93,9 +93,12 @@ export function scriptedLlm(answer: (prompt: string, opts: GenJsonOptions) => un
   const prompts: string[] = [];
   return {
     prompts,
-    async generateJson<T>(prompt: string, opts: GenJsonOptions): Promise<T> {
+    generateJson<T>(prompt: string, opts: GenJsonOptions): Promise<T> {
       prompts.push(prompt);
-      return answer(prompt, opts) as T;
+      // Called in the executor, so an answer that throws rejects, as a model call would.
+      return new Promise<T>((resolve) => {
+        resolve(answer(prompt, opts) as T);
+      });
     },
   };
 }
@@ -120,20 +123,21 @@ export interface Lock {
 export function inMemoryLock(clock: Clock = systemClock): Lock {
   const held = new Map<string, { token: symbol; until: number }>();
   return {
-    async acquire(key: string, ttlMs: number) {
-      if (!(ttlMs > 0)) throw new RangeError("a lock lease needs a positive ttlMs");
+    acquire(key: string, ttlMs: number) {
+      if (!(ttlMs > 0)) return Promise.reject(new RangeError("a lock lease needs a positive ttlMs"));
       const now = clock.now().getTime();
       const current = held.get(key);
-      if (current && current.until > now) return null;
+      if (current && current.until > now) return Promise.resolve(null);
       const token = Symbol(key);
       held.set(key, { token, until: now + ttlMs });
-      return {
+      return Promise.resolve({
         key,
-        async release() {
+        release() {
           // A lease that expired and was taken by someone else is theirs now.
           if (held.get(key)?.token === token) held.delete(key);
+          return Promise.resolve();
         },
-      };
+      });
     },
   };
 }
@@ -153,18 +157,19 @@ export interface DraftStore {
 export function inMemoryDraftStore(): DraftStore {
   const rows = new Map<string, Draft>();
   return {
-    async get(id) {
+    get(id) {
       const row = rows.get(id);
-      return row ? structuredClone(row) : null;
+      return Promise.resolve(row ? structuredClone(row) : null);
     },
-    async put(draft) {
+    put(draft) {
       rows.set(draft.id, structuredClone(draft));
+      return Promise.resolve();
     },
-    async list() {
-      return [...rows.values()].map((d) => structuredClone(d)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    list() {
+      return Promise.resolve([...rows.values()].map((d) => structuredClone(d)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
     },
-    async delete(id) {
-      return rows.delete(id);
+    delete(id) {
+      return Promise.resolve(rows.delete(id));
     },
   };
 }
@@ -185,15 +190,17 @@ export interface CredentialStore {
 export function inMemoryCredentialStore(initial: Readonly<Record<string, string>> = {}): CredentialStore {
   const values = new Map(Object.entries(initial));
   return {
-    async get(name) {
-      return values.get(name) ?? null;
+    get(name) {
+      return Promise.resolve(values.get(name) ?? null);
     },
-    async set(name, value) {
-      if (!value) throw new Error(`refusing to store an empty credential for ${name}`);
+    set(name, value) {
+      if (!value) return Promise.reject(new Error(`refusing to store an empty credential for ${name}`));
       values.set(name, value);
+      return Promise.resolve();
     },
-    async delete(name) {
+    delete(name) {
       values.delete(name);
+      return Promise.resolve();
     },
   };
 }
@@ -222,22 +229,21 @@ export interface MediaStore {
  */
 export function inMemoryMediaStore(baseUrl = "memory://media"): MediaStore {
   const objects = new Map<string, { body: Uint8Array; contentType: string }>();
-  const checkKey = (key: string) => {
-    if (!key || key.startsWith("/") || key.split("/").includes("..")) throw new Error(`invalid media key "${key}"`);
-  };
+  const isValidKey = (key: string) => !!key && !key.startsWith("/") && !key.split("/").includes("..");
   return {
-    async put(key, body, contentType) {
-      checkKey(key);
+    put(key, body, contentType) {
+      if (!isValidKey(key)) return Promise.reject(new Error(`invalid media key "${key}"`));
       objects.set(key, { body: body.slice(), contentType });
       const path = key.split("/").map(encodeURIComponent).join("/");
-      return { key, contentType, bytes: body.byteLength, url: `${trimTrailing(baseUrl, "/")}/${path}` };
+      return Promise.resolve({ key, contentType, bytes: body.byteLength, url: `${trimTrailing(baseUrl, "/")}/${path}` });
     },
-    async get(key) {
+    get(key) {
       const obj = objects.get(key);
-      return obj ? { body: obj.body.slice(), contentType: obj.contentType } : null;
+      return Promise.resolve(obj ? { body: obj.body.slice(), contentType: obj.contentType } : null);
     },
-    async delete(key) {
+    delete(key) {
       objects.delete(key);
+      return Promise.resolve();
     },
   };
 }
@@ -307,39 +313,40 @@ export function inMemoryApprovalGate(clock: Clock = systemClock): InMemoryApprov
       approvals.set(approval.id, approval);
       return { ...approval };
     },
-    async consume(approvalId, subject) {
+    consume(approvalId, subject) {
       const approval = approvals.get(approvalId);
-      if (!approval) throw new ApprovalRefusedError("unknown", `no approval ${approvalId}`);
-      if (used.has(approvalId)) throw new ApprovalRefusedError("used", `approval ${approvalId} was already used`);
+      if (!approval) return Promise.reject(new ApprovalRefusedError("unknown", `no approval ${approvalId}`));
+      if (used.has(approvalId)) return Promise.reject(new ApprovalRefusedError("used", `approval ${approvalId} was already used`));
       if (approval.draftId !== subject.draftId) {
-        throw new ApprovalRefusedError("wrong-draft", `approval ${approvalId} is for another draft`);
+        return Promise.reject(new ApprovalRefusedError("wrong-draft", `approval ${approvalId} is for another draft`));
       }
       if (approval.rendersHash !== subject.rendersHash) {
-        throw new ApprovalRefusedError("renders-changed", `the renders changed after approval ${approvalId}`);
+        return Promise.reject(new ApprovalRefusedError("renders-changed", `the renders changed after approval ${approvalId}`));
       }
       used.add(approvalId);
-      return { ...approval };
+      return Promise.resolve({ ...approval });
     },
-    async recordEvidence(evidence) {
+    recordEvidence(evidence) {
       if (!used.has(evidence.approvalId)) {
-        throw new ApprovalRefusedError("unknown", `no consumed approval ${evidence.approvalId} to record against`);
+        return Promise.reject(new ApprovalRefusedError("unknown", `no consumed approval ${evidence.approvalId} to record against`));
       }
       // The same subject checks consume makes: evidence names the draft and
       // renders it published, and they must be the ones this approval covered.
       // Non-null: `used` only ever holds ids consume found in `approvals`.
       const approval = approvals.get(evidence.approvalId)!;
       if (approval.draftId !== evidence.draftId) {
-        throw new ApprovalRefusedError("wrong-draft", `approval ${evidence.approvalId} is for another draft`);
+        return Promise.reject(new ApprovalRefusedError("wrong-draft", `approval ${evidence.approvalId} is for another draft`));
       }
       if (approval.rendersHash !== evidence.rendersHash) {
-        throw new ApprovalRefusedError("renders-changed", `evidence for approval ${evidence.approvalId} names other renders`);
+        return Promise.reject(new ApprovalRefusedError("renders-changed", `evidence for approval ${evidence.approvalId} names other renders`));
       }
       const rows = log.get(evidence.approvalId) ?? [];
       rows.push(structuredClone(evidence));
       log.set(evidence.approvalId, rows);
+      return Promise.resolve();
     },
-    async evidence(approvalId) {
-      return structuredClone(log.get(approvalId) ?? []);
+    evidence(approvalId) {
+      return Promise.resolve(structuredClone(log.get(approvalId) ?? []));
     },
   };
 }

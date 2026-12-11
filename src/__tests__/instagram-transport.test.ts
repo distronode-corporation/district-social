@@ -228,11 +228,11 @@ describe("instagram transport", () => {
     });
 
     it("caps a carousel at 10 images even if more are attached", async () => {
-      graphRequestMock.mockImplementation(async (path: string) => {
-        if (typeof path === "string" && path.endsWith("/media_publish")) return { id: "media-1" };
-        if (typeof path === "string" && path === "media-1") return { permalink: undefined };
-        if (typeof path === "string" && path === "ig-user-1/media") return { id: `container-${Math.random()}` };
-        return { status_code: "FINISHED" };
+      graphRequestMock.mockImplementation((path: string) => {
+        if (typeof path === "string" && path.endsWith("/media_publish")) return Promise.resolve({ id: "media-1" });
+        if (typeof path === "string" && path === "media-1") return Promise.resolve({ permalink: undefined });
+        if (typeof path === "string" && path === "ig-user-1/media") return Promise.resolve({ id: `container-${Math.random()}` });
+        return Promise.resolve({ status_code: "FINISHED" });
       });
       const twelveImages = Array.from({ length: 12 }, (_, i) => image({ url: `https://cdn/${i}.jpg` }));
 
@@ -520,9 +520,9 @@ describe("instagram transport", () => {
     });
 
     it("treats an already-gone post (code 100, 'does not exist') as SUCCESS, not a failure", async () => {
-      graphRequestMock.mockImplementation(async (_id: string, opts?: { method?: string }) => {
-        if (opts?.method === "DELETE") throw notFound();
-        return { id: CREDS.igUserId };
+      graphRequestMock.mockImplementation((_id: string, opts?: { method?: string }) => {
+        if (opts?.method === "DELETE") return Promise.reject(notFound());
+        return Promise.resolve({ id: CREDS.igUserId });
       });
       await expect(instagramTransport.deletePost("media-gone")).resolves.toBeUndefined();
       // The ownership probe: the configured token still reads its own IG account.

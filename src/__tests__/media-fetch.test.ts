@@ -39,11 +39,11 @@ describe("fetchMediaBytes", () => {
 
   it("returns the asset's bytes and names the platform in the error on a non-2xx answer", async () => {
     const fetchMock = fetch as unknown as Mock;
-    fetchMock.mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
 
     expect(await fetchMediaBytes("x", "https://cdn.example.com/a.png")).toEqual(new Uint8Array([1, 2, 3]));
 
-    fetchMock.mockImplementation(async () => new Response(null, { status: 500 }));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 500 })));
     await expect(fetchMediaBytes("bluesky", "https://cdn.example.com/a.png")).rejects.toThrow(
       "bluesky: failed to fetch media asset (500): https://cdn.example.com/a.png",
     );
@@ -51,7 +51,7 @@ describe("fetchMediaBytes", () => {
 
   it("refuses a destination that is not public HTTPS before sending anything", async () => {
     const fetchMock = fetch as unknown as Mock;
-    fetchMock.mockImplementation(async () => new Response(new Uint8Array([1])));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
 
     for (const url of [
       "http://cdn.example.com/a.png",
@@ -70,7 +70,7 @@ describe("fetchMediaBytes", () => {
     // cap can catch it. A small maxBytes override keeps the test from
     // materializing the real cap's 512 MB.
     const fetchMock = fetch as unknown as Mock;
-    fetchMock.mockImplementation(async () => new Response(new Uint8Array(16)));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(new Uint8Array(16))));
 
     await expect(fetchMediaBytes("x", "https://cdn.example.com/huge.bin", { maxBytes: 10 })).rejects.toThrow(
       "x: media asset exceeds the fetch byte cap (10 bytes): https://cdn.example.com/huge.bin",
@@ -79,7 +79,7 @@ describe("fetchMediaBytes", () => {
 
   it("refuses a declared Content-Length over the cap before reading a byte", async () => {
     const fetchMock = fetch as unknown as Mock;
-    fetchMock.mockImplementation(async () => new Response(new Uint8Array([1]), { headers: { "content-length": "999999999" } }));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]), { headers: { "content-length": "999999999" } })));
 
     await expect(fetchMediaBytes("pinterest", "https://cdn.example.com/card.png")).rejects.toThrow(
       `pinterest: media asset exceeds the fetch byte cap (${MEDIA_FETCH_MAX_BYTES} bytes): https://cdn.example.com/card.png`,
@@ -88,7 +88,7 @@ describe("fetchMediaBytes", () => {
 
   it("bounds every call with the shared 20s timeout, and honours a platform's explicit override", async () => {
     const fetchMock = fetch as unknown as Mock;
-    fetchMock.mockImplementation(async () => new Response(new Uint8Array([1])));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
     // Spied rather than comparing the signal object: two AbortSignal instances
     // never compare equal, but the MILLISECOND VALUE is the fact being pinned.
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
@@ -154,7 +154,7 @@ describe("fetchMediaBytes", () => {
         controller.error(timeout);
       },
     });
-    fetchMock.mockImplementation(async () => new Response(body));
+    fetchMock.mockImplementation(() => Promise.resolve(new Response(body)));
 
     const err = await fetchMediaBytes("pinterest", "https://cdn.example.com/a.png").catch((e: unknown) => e);
     expect((err as Error).message).toBe(

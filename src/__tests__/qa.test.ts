@@ -51,10 +51,10 @@ function redditTransport(): DirectTransport {
   return {
     platform: "reddit",
     channelRules: () => ({ maxLength: 40000, countMode: "utf16" }),
-    connectStatus: async () => ({ connected: true, accountId: "rd-1", displayName: "acmebrands" }),
-    publishNow: async () => ({ ref: "t3_x" }),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: "rd-1", displayName: "acmebrands" }),
+    publishNow: () => Promise.resolve({ ref: "t3_x" }),
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r: string) => `https://reddit.com/${r}`,
     destinationRules: restrictionsMock,
   };

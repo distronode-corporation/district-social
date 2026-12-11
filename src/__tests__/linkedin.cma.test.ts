@@ -57,7 +57,7 @@ function response(status: number, body: unknown, headers: Record<string, string>
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => (body === undefined ? "" : JSON.stringify(body)),
+    text: () => Promise.resolve(body === undefined ? "" : JSON.stringify(body)),
     headers: new Headers(headers),
   } as unknown as Response;
 }
@@ -70,7 +70,7 @@ let info: MockInstance<(...data: unknown[]) => void>;
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
-  setLinkedInTokenResolver(async () => TOKEN);
+  setLinkedInTokenResolver(() => Promise.resolve(TOKEN));
   setLinkedInOrganizationId(FIXTURE_LINKEDIN_ORG);
   setLinkedInWriteGuard(null);
   info = vi.spyOn(console, "info").mockImplementation(() => {});
@@ -192,8 +192,9 @@ describe("withLinkedInCallLog (the agent publish's evidence)", () => {
         await Promise.resolve();
         logLinkedInCall({ method: "POST", path: "/rest/posts", status: 201, liUuid: "a" });
       }),
-      withLinkedInCallLog(b, async () => {
+      withLinkedInCallLog(b, () => {
         logLinkedInCall({ method: "POST", path: "/rest/posts", status: 201, liUuid: "b" });
+        return Promise.resolve();
       }),
     ]);
     expect(a.map((c) => c.liUuid)).toEqual(["a"]);
@@ -203,8 +204,8 @@ describe("withLinkedInCallLog (the agent publish's evidence)", () => {
 
 describe("the write guard", () => {
   it("⛔ refuses a post, an image upload, a delete and a reply BEFORE anything is sent", async () => {
-    const guard = vi.fn(async (kind: string) => {
-      throw new Error(`refused ${kind}`);
+    const guard = vi.fn((kind: string) => {
+      return Promise.reject(new Error(`refused ${kind}`));
     });
     setLinkedInWriteGuard(guard);
 
@@ -217,12 +218,13 @@ describe("the write guard", () => {
 
   it("resolves the token BEFORE asking the guard, so a seed adoption has written the row", async () => {
     const order: string[] = [];
-    setLinkedInTokenResolver(async () => {
+    setLinkedInTokenResolver(() => {
       order.push("token");
-      return TOKEN;
+      return Promise.resolve(TOKEN);
     });
-    setLinkedInWriteGuard(async () => {
+    setLinkedInWriteGuard(() => {
       order.push("guard");
+      return Promise.resolve();
     });
     fetchMock().mockResolvedValue(response(204, undefined));
     await deletePost(POST);
@@ -238,11 +240,11 @@ describe("the write guard", () => {
   });
 
   it("assertLinkedInToken surfaces a resolver's refusal and costs no call", async () => {
-    setLinkedInTokenResolver(async () => {
-      throw new Error("linkedin needs re-consent");
+    setLinkedInTokenResolver(() => {
+      return Promise.reject(new Error("linkedin needs re-consent"));
     });
     await expect(assertLinkedInToken()).rejects.toThrow("re-consent");
-    setLinkedInTokenResolver(async () => TOKEN);
+    setLinkedInTokenResolver(() => Promise.resolve(TOKEN));
     await expect(assertLinkedInToken()).resolves.toBeUndefined();
     expect(fetchMock()).not.toHaveBeenCalled();
   });
@@ -538,7 +540,7 @@ describe("time-bound statistics", () => {
   });
 
   it("⛔ reads `elements: null` as no elements array too, for both windowed reads", async () => {
-    fetchMock().mockImplementation(async () => response(200, { elements: null }));
+    fetchMock().mockImplementation(() => Promise.resolve(response(200, { elements: null })));
     await expect(getFollowerGains(linkedInStatsWindow(NOW, 7))).rejects.toThrow(/refusing to report 0 new followers/);
     await expect(getShareStatisticsWindow(linkedInStatsWindow(NOW, 7))).rejects.toThrow(/refusing to report 0 activity/);
   });
@@ -634,8 +636,8 @@ describe("the call ledger: setLinkedInCallSink and withLinkedInCallContext", () 
   });
 
   it("⛔ a sink that rejects is only logged, and the call still succeeds", async () => {
-    setLinkedInCallSink(async () => {
-      throw new Error("db down");
+    setLinkedInCallSink(() => {
+      return Promise.reject(new Error("db down"));
     });
     fetchMock().mockResolvedValue(response(200, { id: POST }));
     await expect(getPost(POST)).resolves.toBe(true);
@@ -651,8 +653,9 @@ describe("the call ledger: setLinkedInCallSink and withLinkedInCallContext", () 
         await Promise.resolve();
         logLinkedInCall({ method: "POST", path: "/rest/posts", status: 201, liUuid: "A" });
       }),
-      withLinkedInCallContext({ context: "autopilot", draftId: "b" }, async () => {
+      withLinkedInCallContext({ context: "autopilot", draftId: "b" }, () => {
         logLinkedInCall({ method: "POST", path: "/rest/posts", status: 201, liUuid: "B" });
+        return Promise.resolve();
       }),
     ]);
     const tags = Object.fromEntries(rows.map((r): [string, unknown] => [String(r.liUuid), [r.context, r.draftId]]));
@@ -669,7 +672,7 @@ describe("the call ledger: setLinkedInCallSink and withLinkedInCallContext", () 
 
   it("⛔ no query, token or header reaches the sink, the evidence array or the log line", async () => {
     // The token is named SECRET on purpose: it really goes out as the bearer.
-    setLinkedInTokenResolver(async () => "SECRET-bearer-token");
+    setLinkedInTokenResolver(() => Promise.resolve("SECRET-bearer-token"));
     const rows = ledger();
     const calls: LinkedInCallRecord[] = [];
     fetchMock().mockResolvedValue(response(200, { elements: [] }, { "x-li-uuid": "q-1" }));
@@ -751,7 +754,7 @@ describe("URN path segments", () => {
   it("keeps a hostile ref inside one segment on every urn-keyed path", async () => {
     const hostile = "urn:li:share:1/../../me?x=1#frag";
     const segment = "urn%3Ali%3Ashare%3A1%2F..%2F..%2Fme%3Fx%3D1%23frag";
-    fetchMock().mockImplementation(async () => response(200, { elements: [] }));
+    fetchMock().mockImplementation(() => Promise.resolve(response(200, { elements: [] })));
     await deletePost(hostile);
     await getPost(hostile);
     await getSocialActions(hostile);

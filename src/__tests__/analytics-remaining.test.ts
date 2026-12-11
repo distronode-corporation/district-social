@@ -45,18 +45,18 @@ function jsonResponse(body: unknown, status = 200): Response {
 let fetchMock: Mock;
 
 beforeEach(() => {
-  fetchMock = vi.fn(async () => jsonResponse({}));
+  fetchMock = vi.fn(() => Promise.resolve(jsonResponse({})));
   vi.stubGlobal("fetch", fetchMock);
-  setMetaCredentialsResolver(async () => ({
+  setMetaCredentialsResolver(() => Promise.resolve({
     appSecret: "meta-secret",
     pageToken: "page-token",
     pageId: PAGE_ID,
     igUserId: IG_USER_ID,
   }));
-  setLinkedInTokenResolver(async () => "li-token");
+  setLinkedInTokenResolver(() => Promise.resolve("li-token"));
   setLinkedInOrganizationId(ORG_ID);
-  setPinterestTokenResolver(async () => "pin-token");
-  setXTokenResolver(async () => "x-token");
+  setPinterestTokenResolver(() => Promise.resolve("pin-token"));
+  setXTokenResolver(() => Promise.resolve("x-token"));
 });
 
 afterEach(() => {
@@ -215,8 +215,8 @@ describe("linkedin analytics", () => {
    * which fetch lands first is not something to assert on. Answer by URL.
    */
   function routeLinkedIn(answers: { stats: () => Response; actions: () => Response }): void {
-    fetchMock.mockImplementation(async (url: string) =>
-      String(url).includes("/organizationalEntityShareStatistics") ? answers.stats() : answers.actions(),
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(String(url).includes("/organizationalEntityShareStatistics") ? answers.stats() : answers.actions()),
     );
   }
 
@@ -361,14 +361,14 @@ describe("linkedin analytics", () => {
   });
 
   it("asks for LIFETIME share statistics by omitting timeIntervals, and keeps the week apart under a _7d suffix", async () => {
-    fetchMock.mockImplementation(async (url: string) => {
+    fetchMock.mockImplementation((url: string) => {
       if (url.includes("organizationalEntityFollowerStatistics")) {
-        return jsonResponse({ elements: [{ followerGains: { organicFollowerGain: 3, paidFollowerGain: 1 } }] });
+        return Promise.resolve(jsonResponse({ elements: [{ followerGains: { organicFollowerGain: 3, paidFollowerGain: 1 } }] }));
       }
       if (url.includes("timeIntervals")) {
-        return jsonResponse({ elements: [{ totalShareStatistics: { impressionCount: 40, clickCount: 2 } }] });
+        return Promise.resolve(jsonResponse({ elements: [{ totalShareStatistics: { impressionCount: 40, clickCount: 2 } }] }));
       }
-      return jsonResponse({ elements: [{ totalShareStatistics: { impressionCount: 500 } }] });
+      return Promise.resolve(jsonResponse({ elements: [{ totalShareStatistics: { impressionCount: 500 } }] }));
     });
     await expect(linkedinTransport.analyticsChannel!()).resolves.toEqual({
       impressionCount: 500,
@@ -388,10 +388,10 @@ describe("linkedin analytics", () => {
 
   it("keeps the figures that came back when one channel source fails", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    fetchMock.mockImplementation(async (url: string) => {
-      if (url.includes("organizationalEntityFollowerStatistics")) return jsonResponse({ message: "denied" }, 403);
-      if (url.includes("timeIntervals")) return jsonResponse({ elements: [] });
-      return jsonResponse({ elements: [{ totalShareStatistics: { impressionCount: 500 } }] });
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes("organizationalEntityFollowerStatistics")) return Promise.resolve(jsonResponse({ message: "denied" }, 403));
+      if (url.includes("timeIntervals")) return Promise.resolve(jsonResponse({ elements: [] }));
+      return Promise.resolve(jsonResponse({ elements: [{ totalShareStatistics: { impressionCount: 500 } }] }));
     });
     await expect(linkedinTransport.analyticsChannel!()).resolves.toEqual({ impressionCount: 500 });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("one source failed"));
@@ -399,7 +399,7 @@ describe("linkedin analytics", () => {
   });
 
   it("throws the first failure when every channel source fails", async () => {
-    fetchMock.mockImplementation(async () => jsonResponse({ message: "throttled" }, 429));
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "throttled" }, 429)));
     await expect(linkedinTransport.analyticsChannel!()).rejects.toThrow(/429/);
   });
 

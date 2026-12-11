@@ -29,9 +29,9 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vite
  */
 
 vi.mock("../media.js", () => ({
-  ensureUploaded: vi.fn(async (asset: { path: string; url?: string }) => {
+  ensureUploaded: vi.fn((asset: { path: string; url?: string }) => {
     asset.url ??= `https://cdn.example.test/${asset.path.split("/").pop()}`;
-    return asset;
+    return Promise.resolve(asset);
   }),
 }));
 
@@ -56,9 +56,10 @@ import {
 } from "../transport.js";
 import type { Aggregator, DirectTransport } from "../transport.js";
 import type { Draft, MediaAsset, Platform, PlatformRender, SourcePost } from "../types.js";
+import { rejectingWith } from "./helpers/rejection.js";
 
-const publishNow = vi.fn<DirectTransport["publishNow"]>(async () => ({ ref: "post-1" }));
-const connectStatus = vi.fn<DirectTransport["connectStatus"]>(async () => ({
+const publishNow = vi.fn<DirectTransport["publishNow"]>(() => Promise.resolve({ ref: "post-1" }));
+const connectStatus = vi.fn<DirectTransport["connectStatus"]>(() => Promise.resolve({
   connected: true,
   accountId: "acct-1",
   displayName: "Acme",
@@ -71,7 +72,7 @@ function fakeTransport(platform: Platform): DirectTransport {
     connectStatus,
     publishNow,
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r: string) => `https://example.test/${r}`,
   };
 }
@@ -124,9 +125,9 @@ beforeEach(() => {
   // test that made ensureUploaded throw would keep throwing for every test
   // after it. Re-seed the default rather than relying on ordering.
   (ensureUploaded as unknown as Mock).mockImplementation(
-    async (asset: MediaAsset) => {
+    (asset: MediaAsset) => {
       asset.url ??= `https://cdn.example.test/${asset.path.split("/").pop()}`;
-      return asset;
+      return Promise.resolve(asset);
     },
   );
   publishNow.mockResolvedValue({ ref: "post-1" });
@@ -321,7 +322,7 @@ describe("resolving what the target subreddit accepts", () => {
     // ⚠️ Typed to the interface member, not left to inference: a zero-argument
     // `vi.fn(async () => x)` types `mock.calls[0]` as a length-0 tuple, and the
     // argument assertion below is the whole point of this test.
-    const destinationRules = vi.fn<NonNullable<DirectTransport["destinationRules"]>>(async () => ({
+    const destinationRules = vi.fn<NonNullable<DirectTransport["destinationRules"]>>(() => Promise.resolve({
       allowSelf: true,
     }));
     registerTransport(redditTransport(destinationRules));
@@ -335,7 +336,7 @@ describe("resolving what the target subreddit accepts", () => {
   });
 
   it("answers nothing, and asks nobody, when no subreddit is configured anywhere", async () => {
-    const destinationRules = vi.fn<NonNullable<DirectTransport["destinationRules"]>>(async () => ({}));
+    const destinationRules = vi.fn<NonNullable<DirectTransport["destinationRules"]>>(() => Promise.resolve({}));
     registerTransport(redditTransport(destinationRules));
 
     const out = await resolveRedditRestrictions([render({ platform: "reddit" })], connected("reddit"));
@@ -351,7 +352,7 @@ describe("resolving what the target subreddit accepts", () => {
   });
 
   it("leaves link out of the allow list when the subreddit refuses link posts", async () => {
-    registerTransport(redditTransport(async () => ({ allowSelf: true, allowLink: false })));
+    registerTransport(redditTransport(() => Promise.resolve({ allowSelf: true, allowLink: false })));
 
     const out = await resolveRedditRestrictions(
       [render({ platform: "reddit", subreddit: "smallbusiness" })],
@@ -372,7 +373,7 @@ describe("resolving what the target subreddit accepts", () => {
   });
 
   it("reports a mandatory flair with no list when the token could not read the flairs", async () => {
-    registerTransport(redditTransport(async () => ({ isFlairRequired: true })));
+    registerTransport(redditTransport(() => Promise.resolve({ isFlairRequired: true })));
 
     const out = await resolveRedditRestrictions(
       [render({ platform: "reddit", subreddit: "smallbusiness" })],
@@ -392,8 +393,8 @@ describe("resolving what the target subreddit accepts", () => {
     // an Error. `err.message` is undefined on those, so the warning has to fall
     // back to the value itself or the operator learns nothing from the log.
     registerTransport(
-      redditTransport(async () => {
-        throw "reddit 503 Service Unavailable" as unknown; // not an Error, on purpose
+      redditTransport(() => {
+        return rejectingWith("reddit 503 Service Unavailable");
       }),
     );
 
@@ -445,8 +446,8 @@ describe("asserting a Pinterest board exists", () => {
   it("publishes on the defaults when the boards lookup rejects with a bare string", async () => {
     registerTransport({
       ...fakeTransport("pinterest"),
-      listBoards: async () => {
-        throw "pinterest 429" as unknown; // not an Error, on purpose
+      listBoards: () => {
+        return rejectingWith("pinterest 429");
       },
     });
 
@@ -466,8 +467,8 @@ describe("asserting a Pinterest board exists", () => {
 
 describe("a failure that is not an Error", () => {
   it("records the transport's own words on the leg rather than 'undefined'", async () => {
-    publishNow.mockImplementation(async () => {
-      throw "bluesky refused the record" as unknown; // not an Error, on purpose
+    publishNow.mockImplementation(() => {
+      return rejectingWith("bluesky refused the record");
     });
     const d = draft({ renders: [render({ platform: "bluesky" })] });
 
@@ -482,8 +483,8 @@ describe("a failure that is not an Error", () => {
 
   it("carries the same words through PublishNotSentError when nothing was dispatched", async () => {
     const upload = ensureUploaded as unknown as Mock;
-    upload.mockImplementation(async () => {
-      throw "the asset store refused the upload" as unknown; // not an Error, on purpose
+    upload.mockImplementation(() => {
+      return rejectingWith("the asset store refused the upload");
     });
     const d = draft({
       source: source({ media: [image()] }),
@@ -593,15 +594,15 @@ describe("a platform unrouted between the connect sweep and the dispatch", () =>
     // both un-sent and forgotten.
     delete process.env.SOCIALMETA_TRANSPORT_OVERRIDES;
     let routed = true;
-    setTransportOverridesResolver(async () => (routed ? { bluesky: "direct" } : {}));
+    setTransportOverridesResolver(() => Promise.resolve(routed ? { bluesky: "direct" } : {}));
 
     const upload = ensureUploaded as unknown as Mock;
-    upload.mockImplementation(async (asset: MediaAsset) => {
+    upload.mockImplementation((asset: MediaAsset) => {
       // The uploads run AFTER the connect sweep and BEFORE the route lookup,
       // which is exactly the window this is about.
       routed = false;
       asset.url ??= "https://cdn.example.test/a.jpg";
-      return asset;
+      return Promise.resolve(asset);
     });
 
     const d = draft({
@@ -632,9 +633,9 @@ describe("the sent list in the result", () => {
   it("names only the legs a vendor accepted, never one whose send failed", async () => {
     registerTransport(fakeTransport("reddit"));
     process.env.SOCIALMETA_DEFAULT_SUBREDDIT = "smallbusiness";
-    publishNow.mockImplementation(async (input) => {
-      if (input.render.platform === "reddit") throw new Error("reddit 500");
-      return { ref: "post-ok" };
+    publishNow.mockImplementation((input) => {
+      if (input.render.platform === "reddit") return Promise.reject(new Error("reddit 500"));
+      return Promise.resolve({ ref: "post-ok" });
     });
     const d = draft({
       renders: [render({ platform: "bluesky" }), render({ platform: "reddit" })],
@@ -710,11 +711,11 @@ describe("an unknown outcome on post now", () => {
   it("settles as published when another leg went live, with the unknown leg failed beside it", async () => {
     registerTransport(fakeTransport("reddit"));
     process.env.SOCIALMETA_DEFAULT_SUBREDDIT = "smallbusiness";
-    publishNow.mockImplementation(async (input) => {
+    publishNow.mockImplementation((input) => {
       if (input.render.platform === "bluesky") {
-        throw new BlueskyError(502, "Bad Gateway", "POST", "createRecord");
+        return Promise.reject(new BlueskyError(502, "Bad Gateway", "POST", "createRecord"));
       }
-      return { ref: "post-ok" };
+      return Promise.resolve({ ref: "post-ok" });
     });
     const d = draft({
       renders: [render({ platform: "bluesky" }), render({ platform: "reddit" })],
@@ -753,7 +754,7 @@ describe("sweeping an aggregator that holds several platforms", () => {
     // vendor's per-platform answer. If this ever becomes one call for two
     // platforms, check first that the vendor really reports both accounts from
     // a single response.
-    const aggConnect = vi.fn<Aggregator["connectStatus"]>(async (p) => ({
+    const aggConnect = vi.fn<Aggregator["connectStatus"]>((p) => Promise.resolve({
       connected: true,
       accountId: `acc_${p}`,
       displayName: "u/examplebrand",
@@ -763,9 +764,9 @@ describe("sweeping an aggregator that holds several platforms", () => {
       platforms: () => ["reddit", "twitter"],
       channelRules: () => ({ maxLength: 40000, countMode: "utf16" }),
       connectStatus: aggConnect,
-      publishNow: async () => ({ ref: "zp_1" }),
+      publishNow: () => Promise.resolve({ ref: "zp_1" }),
       deletePost: async () => {},
-      postFacts: async () => new Map(),
+      postFacts: () => Promise.resolve(new Map()),
       postUrl: (_p, ref) => `https://example.test/${ref}`,
     });
     process.env.SOCIALMETA_TRANSPORT_OVERRIDES = JSON.stringify({

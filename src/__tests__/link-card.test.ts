@@ -34,12 +34,14 @@ vi.mock("../ssrf.js", async (importActual) => {
       if (closes.lateError) throw new Error("SSRF guard: late refusal");
       return {
         dispatcher: {
-          close: async () => {
+          close: () => {
             closes.count++;
+            return Promise.resolve();
           },
-          destroy: async () => {
+          destroy: () => {
             closes.destroyed++;
-            if (closes.destroyFails) throw new Error("socket already gone");
+            if (closes.destroyFails) return Promise.reject(new Error("socket already gone"));
+            return Promise.resolve();
           },
         },
         redirect: "error",
@@ -302,7 +304,7 @@ describe("fetchLinkCard", () => {
   });
 
   it("is no card after too many redirects", async () => {
-    fetchMock().mockImplementation(async () => new Response(null, { status: 302, headers: { location: "https://news.example.com/loop" } }));
+    fetchMock().mockImplementation(() => Promise.resolve(new Response(null, { status: 302, headers: { location: "https://news.example.com/loop" } })));
     expect(await fetchLinkCard(PAGE)).toBeNull();
     expect(fetchMock()).toHaveBeenCalledTimes(LINK_CARD_LIMITS.maxRedirects + 1);
   });
@@ -310,7 +312,7 @@ describe("fetchLinkCard", () => {
   it("refuses a redirect into a private, loopback or plain-http target without fetching it", async () => {
     for (const location of ["https://127.0.0.1/admin", "https://10.0.0.5/", "http://news.example.com/", "https://localhost/"]) {
       fetchMock().mockReset();
-      fetchMock().mockImplementation(async () => new Response(null, { status: 302, headers: { location } }));
+      fetchMock().mockImplementation(() => Promise.resolve(new Response(null, { status: 302, headers: { location } })));
       expect(await fetchLinkCard(PAGE)).toBeNull();
       expect(fetchMock()).toHaveBeenCalledTimes(1);
     }
@@ -329,10 +331,10 @@ describe("fetchLinkCard", () => {
     route({ [PAGE]: () => new Response("{}", { headers: { "content-type": "application/json" } }) });
     expect(await fetchLinkCard(PAGE)).toBeNull();
     route({ [PAGE]: () => new Response("<title>x</title>") });
-    fetchMock().mockImplementationOnce(async () => {
+    fetchMock().mockImplementationOnce(() => {
       const res = new Response("<title>x</title>");
       res.headers.delete("content-type");
-      return res;
+      return Promise.resolve(res);
     });
     expect(await fetchLinkCard(PAGE)).toBeNull();
     route({

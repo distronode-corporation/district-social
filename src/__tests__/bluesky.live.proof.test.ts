@@ -76,21 +76,22 @@ const SESSION_FILE = join(tmpdir(), "district-social-bsky-proof-session.json");
 
 function fileSessionStore() {
   return {
-    load: async (): Promise<AtpSessionData | null> => {
-      if (!existsSync(SESSION_FILE)) return null;
+    load: (): Promise<AtpSessionData | null> => {
+      if (!existsSync(SESSION_FILE)) return Promise.resolve(null);
       try {
-        return JSON.parse(readFileSync(SESSION_FILE, "utf8")) as AtpSessionData;
+        return Promise.resolve(JSON.parse(readFileSync(SESSION_FILE, "utf8")) as AtpSessionData);
       } catch {
         // A truncated or hand-edited file must cost one login, not the run.
-        return null;
+        return Promise.resolve(null);
       }
     },
-    save: async (session: AtpSessionData | null): Promise<void> => {
+    save: (session: AtpSessionData | null): Promise<void> => {
       if (!session) {
         rmSync(SESSION_FILE, { force: true });
-        return;
+        return Promise.resolve();
       }
       writeFileSync(SESSION_FILE, JSON.stringify(session), { mode: 0o600 });
+      return Promise.resolve();
     },
   };
 }
@@ -119,7 +120,7 @@ describe.runIf(enabled)("bluesky transport live proof", () => {
     // SESSION_FILE note above: without this the run costs 3 of 10 daily logins
     // instead of 1.
     setBlueskySessionStore(fileSessionStore());
-    setBlueskyCredentialsResolver(async () => ({
+    setBlueskyCredentialsResolver(() => Promise.resolve({
       identifier: env.BLUESKY_IDENTIFIER,
       password: env.BLUESKY_APP_PASSWORD,
     }));

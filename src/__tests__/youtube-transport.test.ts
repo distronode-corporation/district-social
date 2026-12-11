@@ -141,7 +141,7 @@ describe("youtube transport", () => {
       // A real Response: the shared media fetch streams res.body under a byte
       // cap (media-fetch.ts), so a plain { ok, arrayBuffer } object can no
       // longer stand in for what fetch actually returns.
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
       insertVideoMock.mockResolvedValue({ id: "vid-1", title: "My Title", privacyStatus: "public" });
 
       const result = await youtubeTransport.publishNow(
@@ -192,7 +192,7 @@ describe("youtube transport", () => {
     });
 
     it("falls back from render.title to destination.title, then to the content, when no title is set", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       insertVideoMock.mockResolvedValue({ id: "vid-2" });
 
       await youtubeTransport.publishNow(
@@ -208,7 +208,7 @@ describe("youtube transport", () => {
      * guillemets before the upload.
      */
     it("swaps < and > out of the title and description before the upload", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       insertVideoMock.mockResolvedValue({ id: "vid-ab" });
 
       await youtubeTransport.publishNow(
@@ -221,7 +221,7 @@ describe("youtube transport", () => {
     });
 
     it("measures the description's 5000 bytes AFTER the swap, which costs 3 bytes per bracket", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       insertVideoMock.mockResolvedValue({ id: "vid-ab2" });
 
       await youtubeTransport.publishNow(input({ render: render({ content: "<".repeat(2000) }) }));
@@ -232,7 +232,7 @@ describe("youtube transport", () => {
     });
 
     it("truncates an oversized title to 100 characters", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       insertVideoMock.mockResolvedValue({ id: "vid-3" });
 
       const longTitle = "x".repeat(150);
@@ -243,7 +243,7 @@ describe("youtube transport", () => {
     });
 
     it("truncates an oversized description to 5000 BYTES without splitting a multi-byte character", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       insertVideoMock.mockResolvedValue({ id: "vid-4" });
 
       // A multi-byte emoji repeated well past the 5000-byte cap.
@@ -258,7 +258,7 @@ describe("youtube transport", () => {
     });
 
     it("prefers an explicit platformSpecificData.tags over hashtags parsed from the content", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       insertVideoMock.mockResolvedValue({ id: "vid-5" });
 
       await youtubeTransport.publishNow(
@@ -276,7 +276,7 @@ describe("youtube transport", () => {
     });
 
     it("sends no tags when the content has no hashtags and platformSpecificData carries none", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       insertVideoMock.mockResolvedValue({ id: "vid-6" });
 
       await youtubeTransport.publishNow(input({ render: render({ content: "plain text, no tags" }) }));
@@ -285,7 +285,7 @@ describe("youtube transport", () => {
     });
 
     it("fits as many tags as possible under the 500-combined-char vendor budget rather than sending an oversized array", async () => {
-      (fetch as unknown as Mock).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       insertVideoMock.mockResolvedValue({ id: "vid-7" });
 
       // 60 tags of ~10 chars each (~660 combined) — over the 500-char budget.
@@ -352,7 +352,7 @@ describe("youtube transport", () => {
     });
 
     it("chunks a large batch at the 50-id limit rather than sending everything in one call", async () => {
-      getVideosMock.mockImplementation(async (ids: string[]) => ids.map((id) => ({ id })));
+      getVideosMock.mockImplementation((ids: string[]) => Promise.resolve(ids.map((id) => ({ id }))));
       const refs = Array.from({ length: 120 }, (_, i) => `vid-${i}`);
       const facts = await youtubeTransport.postFacts(refs);
       expect(facts.size).toBe(120);
@@ -421,7 +421,7 @@ describe("youtube transport: non-Error failures, sparse bodies and tag edge case
   // A real Response per call, resolved the way fetch resolves it: the shared
   // media fetch streams res.body under a byte cap (media-fetch.ts), and a body
   // can only be consumed once.
-  const okBytes = async () => new Response(new Uint8Array([1]));
+  const okBytes = () => Promise.resolve(new Response(new Uint8Array([1])));
 
   it("connectStatus stringifies a thrown non-Error into the reason", async () => {
     getMyChannelMock.mockRejectedValue("socket hang up");
@@ -430,7 +430,7 @@ describe("youtube transport: non-Error failures, sparse bodies and tag edge case
   });
 
   it("refuses to upload when the media host answers non-2xx", async () => {
-    fetchMock().mockImplementation(async () => new Response(null, { status: 404 }));
+    fetchMock().mockImplementation(() => Promise.resolve(new Response(null, { status: 404 })));
     await expect(youtubeTransport.publishNow(input())).rejects.toThrow(
       "youtube: failed to fetch media asset (404): https://cdn.example.com/clip.mp4",
     );

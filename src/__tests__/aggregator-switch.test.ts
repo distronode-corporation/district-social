@@ -55,13 +55,14 @@ function fake(id: string, deleted: string[]): Aggregator {
     id,
     platforms: () => [REDDIT],
     channelRules: () => ({ maxLength: 40_000, countMode: "utf16" }),
-    connectStatus: async () => ({ connected: true, accountId: `acc_${id}`, displayName: id }),
-    publishNow: async () => ({ ref: `${id}_post` }),
-    deletePost: async (_p, ref) => {
+    connectStatus: () => Promise.resolve({ connected: true, accountId: `acc_${id}`, displayName: id }),
+    publishNow: () => Promise.resolve({ ref: `${id}_post` }),
+    deletePost: (_p, ref) => {
       deleted.push(`${id}:${ref}`);
+      return Promise.resolve();
     },
-    postFacts: async (p, refs) =>
-      new Map(refs.map((r) => [r, { state: "PUBLISHED" as const, released: true, platform: p }])),
+    postFacts: (p, refs) =>
+      Promise.resolve(new Map(refs.map((r) => [r, { state: "PUBLISHED" as const, released: true, platform: p }]))),
     postUrl: (_p, ref) => `https://${id}.test/${ref}`,
   };
 }
@@ -85,7 +86,7 @@ afterEach(() => {
 describe("switching from one aggregator to another", () => {
   it("sends NEW posts to the newly selected vendor", async () => {
     registerAggregator(fake("ayrshare", deletedByAyrshare));
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:ayrshare" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:ayrshare" }));
 
     const routed = (await routeTransportFor(REDDIT))!;
     const published = await routed.transport.publishNow({} as never);
@@ -104,7 +105,7 @@ describe("switching from one aggregator to another", () => {
    */
   it("still deletes an OLD leg through the vendor that published it", async () => {
     registerAggregator(fake("ayrshare", deletedByAyrshare));
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:ayrshare" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:ayrshare" }));
 
     const old = aggregatorEntry("zernio", REDDIT, "zernio_post");
     await transportForEntry(old)!.deletePost(liveRef(old));
@@ -115,7 +116,7 @@ describe("switching from one aggregator to another", () => {
 
   it("still reconciles an OLD leg through the vendor that published it", async () => {
     registerAggregator(fake("ayrshare", deletedByAyrshare));
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:ayrshare" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:ayrshare" }));
 
     const old = aggregatorEntry("zernio", REDDIT, "zernio_post");
     const facts = await transportForEntry(old)!.postFacts(["zernio_post"]);
@@ -138,7 +139,7 @@ describe("switching from one aggregator to another", () => {
    * already out there still have to be cleanable.
    */
   it("still resolves an OLD leg after the platform is switched OFF", async () => {
-    setTransportOverridesResolver(async () => ({ reddit: "off" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "off" }));
 
     expect((await resolveRoute(REDDIT)).kind).toBe("no-route");
 
@@ -161,11 +162,11 @@ describe("switching from one aggregator to another", () => {
     expect(parsed.kind).not.toBe("legacy");
   });
 
-  it("answers null, rather than the wrong vendor, when the old one is gone", async () => {
+  it("answers null, rather than the wrong vendor, when the old one is gone", () => {
     // Zernio de-registered (removed from a deployment), ayrshare selected.
     resetTransports();
     registerAggregator(fake("ayrshare", deletedByAyrshare));
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:ayrshare" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:ayrshare" }));
 
     const old = aggregatorEntry("zernio", REDDIT, "zernio_post");
 
@@ -178,13 +179,13 @@ describe("two aggregators holding the same platform", () => {
   beforeEach(() => registerAggregator(fake("ayrshare", deletedByAyrshare)));
 
   it("honours the operator's named choice", async () => {
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:zernio" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:zernio" }));
     expect(await resolveRoute(REDDIT)).toMatchObject({
       kind: "aggregator",
       aggregator: { id: "zernio" },
     });
 
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator:ayrshare" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator:ayrshare" }));
     expect(await resolveRoute(REDDIT)).toMatchObject({
       kind: "aggregator",
       aggregator: { id: "ayrshare" },
@@ -192,7 +193,7 @@ describe("two aggregators holding the same platform", () => {
   });
 
   it("refuses to guess when the mode names neither", async () => {
-    setTransportOverridesResolver(async () => ({ reddit: "aggregator" }));
+    setTransportOverridesResolver(() => Promise.resolve({ reddit: "aggregator" }));
     expect(await resolveRoute(REDDIT)).toEqual({
       kind: "no-route",
       reason: "aggregator-ambiguous",

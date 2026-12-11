@@ -53,7 +53,7 @@ function textResponse(status: number, body: string): Response {
     ok: status >= 200 && status < 300,
     status,
     headers: new Headers(),
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -80,7 +80,7 @@ function bodyOfCall(index: number): Record<string, unknown> {
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-  setPinterestTokenResolver(async () => TOKEN);
+  setPinterestTokenResolver(() => Promise.resolve(TOKEN));
 });
 
 afterEach(() => {

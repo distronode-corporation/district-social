@@ -37,7 +37,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 let fetchMock: Mock;
 
 beforeEach(() => {
-  fetchMock = vi.fn(async () => jsonResponse({ id: "123" }));
+  fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ id: "123" })));
   vi.stubGlobal("fetch", fetchMock);
   setMetaCredentialsResolver(null);
 });
@@ -250,7 +250,7 @@ describe("metaCredentials", () => {
   });
 
   it("returns whatever the app layer injected", async () => {
-    setMetaCredentialsResolver(async () => ({
+    setMetaCredentialsResolver(() => Promise.resolve({
       appSecret: SECRET,
       pageToken: TOKEN,
       pageId: "page-1",
@@ -283,10 +283,10 @@ describe("graphRequest request timeout", () => {
    * would slip past every one of them as an unclassified crash.
    */
   it("reports a timeout as a MetaGraphError, not a raw DOMException", async () => {
-    fetchMock.mockImplementation(async () => {
+    fetchMock.mockImplementation(() => {
       const err = new Error("The operation was aborted due to timeout");
       err.name = "TimeoutError";
-      throw err;
+      return Promise.reject(err);
     });
 
     await expect(
@@ -300,10 +300,10 @@ describe("graphRequest request timeout", () => {
    * publish blindly is how you end up with two posts.
    */
   it("tells the operator the write may have landed anyway", async () => {
-    fetchMock.mockImplementation(async () => {
+    fetchMock.mockImplementation(() => {
       const err = new Error("The operation was aborted due to timeout");
       err.name = "TimeoutError";
-      throw err;
+      return Promise.reject(err);
     });
 
     await expect(
@@ -319,8 +319,8 @@ describe("graphRequest request timeout", () => {
    * missed it, and retry.ts could not read it as an unknown outcome.
    */
   it("wraps an unrelated fetch error as a status-0 MetaGraphError", async () => {
-    fetchMock.mockImplementation(async () => {
-      throw new Error("ECONNREFUSED");
+    fetchMock.mockImplementation(() => {
+      return Promise.reject(new Error("ECONNREFUSED"));
     });
 
     await expect(
@@ -378,7 +378,7 @@ describe("insights parsing", () => {
 
 describe("Instagram account reads without a linked IG account", () => {
   beforeEach(() => {
-    setMetaCredentialsResolver(async () => ({ appSecret: SECRET, pageToken: TOKEN, pageId: "page-1" }));
+    setMetaCredentialsResolver(() => Promise.resolve({ appSecret: SECRET, pageToken: TOKEN, pageId: "page-1" }));
   });
 
   it("refuses user insights before calling Graph", async () => {
@@ -474,10 +474,10 @@ describe("ruploadHostedVideo", () => {
   });
 
   it("reports its own timeout as a MetaGraphError that says the upload may have landed", async () => {
-    fetchMock.mockImplementation(async () => {
+    fetchMock.mockImplementation(() => {
       const err = new Error("The operation was aborted due to timeout");
       err.name = "TimeoutError";
-      throw err;
+      return Promise.reject(err);
     });
     const err = await ruploadHostedVideo("v1", CLIP, AUTH).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MetaGraphError);
@@ -487,8 +487,8 @@ describe("ruploadHostedVideo", () => {
   });
 
   it("⛔ wraps an unrelated fetch error as a status-0 MetaGraphError rather than rethrowing it raw", async () => {
-    fetchMock.mockImplementation(async () => {
-      throw new Error("ECONNREFUSED");
+    fetchMock.mockImplementation(() => {
+      return Promise.reject(new Error("ECONNREFUSED"));
     });
     await expect(ruploadHostedVideo("v1", CLIP, AUTH)).rejects.toMatchObject({
       name: "MetaGraphError",

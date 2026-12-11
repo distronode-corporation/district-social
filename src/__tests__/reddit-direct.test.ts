@@ -79,7 +79,7 @@ beforeEach(() => {
   FakeSocket.last = null;
   FakeSocket.throwOnConstruct = false;
   FakeSocket.throwOnClose = false;
-  setRedditTokenResolver(async () => "tok");
+  setRedditTokenResolver(() => Promise.resolve("tok"));
   setEngineDeployment({ redditUserAgent: FIXTURE_REDDIT_USER_AGENT });
   delete process.env.SOCIALMETA_REDDIT_USER_AGENT;
 });
@@ -141,7 +141,7 @@ describe("rate limits", () => {
   });
 
   it("tolerates a response stand-in with no header bag on the error path", async () => {
-    fetchMock().mockResolvedValue({ ok: false, status: 429, text: async () => "slow down" } as unknown as Response);
+    fetchMock().mockResolvedValue({ ok: false, status: 429, text: () => Promise.resolve("slow down") } as unknown as Response);
     const err = await getMe().catch((e: RedditError) => e);
     expect(err).toBeInstanceOf(RedditError);
     expect((err as RedditError).retryAfter).toBeNull();
