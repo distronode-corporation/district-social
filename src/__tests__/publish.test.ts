@@ -37,6 +37,7 @@ import { registerAggregator, registerTransport, resetTransports } from "../trans
 import type { Aggregator } from "../transport.js";
 import type { DirectTransport } from "../transport.js";
 import type { Draft, MediaAsset, Platform, PlatformRender } from "../types.js";
+import { objectContaining, anyOf } from "./helpers/matchers.js";
 
 // Typed to the DirectTransport members rather than left to inference. Inferred
 // from the default implementations alone these lock to `{ref: string}` and
@@ -288,7 +289,7 @@ describe("publishDraft bookkeeping", () => {
     await publishDraft(d, { now: true });
     expect(d.source.media[0]!.url).toContain("https://cdn.example.test/");
     expect(publishNow).toHaveBeenCalledWith(
-      expect.objectContaining({ media: [expect.objectContaining({ url: expect.any(String) })] }),
+      objectContaining({ media: [objectContaining({ url: anyOf(String) })] }),
     );
   });
 

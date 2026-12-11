@@ -1224,7 +1224,7 @@ describe("createPost embeds", () => {
 
     // ⚠️ `embed: undefined`, not `{ images: [] }`. An empty images array is a
     // lexicon validation error, so an empty-media render would fail to post.
-    expect(h.post.mock.calls[0][0].embed).toBeUndefined();
+    expect((h.post.mock.calls[0][0] as { embed?: unknown }).embed).toBeUndefined();
   });
 
   it("returns the vendor's StrongRef verbatim so a reply can reference it", async () => {

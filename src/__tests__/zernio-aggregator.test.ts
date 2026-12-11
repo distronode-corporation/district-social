@@ -9,6 +9,7 @@ import { aggregatorEntry } from "../transport.js";
 import { publishDestination, PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput } from "../transport.js";
 import { FIXTURE_TIKTOK_POST, FIXTURE_ZERNIO_ACCOUNT } from "./helpers/fixtures.js";
+import { stringContaining, stringMatching } from "./helpers/matchers.js";
 
 /**
  * The Zernio aggregator, against a mocked `fetch`.
@@ -33,7 +34,7 @@ function mockFetch(handler: (url: string, method: string, body: unknown) => { st
     "fetch",
     vi.fn(async (url: string, init: { method?: string; body?: string } = {}) => {
       const method = init.method ?? "GET";
-      const body = init.body ? JSON.parse(init.body) : undefined;
+      const body: unknown = init.body ? JSON.parse(init.body) : undefined;
       calls.push({ url, method, body });
       const { status = 200, json } = handler(url, method, body);
       return {
@@ -427,7 +428,7 @@ describe("vendor response shapes", () => {
 
     await expect(zernioAggregator.connectStatus("reddit")).resolves.toMatchObject({
       connected: false,
-      reason: expect.stringContaining("non-JSON"),
+      reason: stringContaining("non-JSON"),
     });
   });
 
@@ -1561,7 +1562,7 @@ describe("first comment", () => {
           destination: {},
         }),
       ),
-    ).rejects.toMatchObject({ name: "PublishPreflightError", message: expect.stringMatching(/first comment/) });
+    ).rejects.toMatchObject({ name: "PublishPreflightError", message: stringMatching(/first comment/) });
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 

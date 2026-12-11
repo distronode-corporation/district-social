@@ -73,7 +73,7 @@ describe("x client", () => {
         jsonResponse(200, { data: { id: "1", username: "examplebrand" } }),
       );
       await getMe();
-      const [, init] = (fetch as unknown as Mock).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
     });
 
@@ -97,8 +97,8 @@ describe("x client", () => {
       await getMe();
 
       expect(calls).toBe(2);
-      const first = (fetch as unknown as Mock).mock.calls[0][1];
-      const second = (fetch as unknown as Mock).mock.calls[1][1];
+      const first = (fetch as unknown as Mock).mock.calls[0][1] as RequestInit;
+      const second = (fetch as unknown as Mock).mock.calls[1][1] as RequestInit;
       expect((first.headers as Record<string, string>).Authorization).toBe("Bearer token-1");
       expect((second.headers as Record<string, string>).Authorization).toBe("Bearer token-2");
     });
@@ -113,7 +113,7 @@ describe("x client", () => {
       const result = await createTweet({ text: "hello from Acme" });
       expect(result).toEqual({ id: "1700000000000000000", text: "hello from Acme" });
 
-      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(url).toBe("https://api.x.com/2/tweets");
       expect(init.method).toBe("POST");
       expect(JSON.parse(init.body as string)).toEqual({ text: "hello from Acme" });
@@ -124,8 +124,8 @@ describe("x client", () => {
 
       await createTweet({ text: "a reply", inReplyToTweetId: "1" });
 
-      const [, init] = (fetch as unknown as Mock).mock.calls[0];
-      const body = JSON.parse(init.body as string);
+      const [, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body.reply).toEqual({ in_reply_to_tweet_id: "1" });
     });
 
@@ -134,8 +134,8 @@ describe("x client", () => {
 
       await createTweet({ text: "with images", mediaIds: ["m1", "m2"] });
 
-      const [, init] = (fetch as unknown as Mock).mock.calls[0];
-      const body = JSON.parse(init.body as string);
+      const [, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body.media).toEqual({ media_ids: ["m1", "m2"] });
     });
 
@@ -144,8 +144,8 @@ describe("x client", () => {
 
       await createTweet({ text: "t", replySettings: "following" });
 
-      const [, init] = (fetch as unknown as Mock).mock.calls[0];
-      const body = JSON.parse(init.body as string);
+      const [, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body.reply_settings).toBe("following");
     });
 
@@ -181,7 +181,7 @@ describe("x client", () => {
     it("DELETEs the tweet by id", async () => {
       (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, { data: { deleted: true } }));
       await expect(deleteTweet("123")).resolves.toBeUndefined();
-      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(url).toBe("https://api.x.com/2/tweets/123");
       expect(init.method).toBe("DELETE");
     });
@@ -220,7 +220,7 @@ describe("x client", () => {
 
       await getTweetsBatch(["1", "2", "3"]);
 
-      const [url] = (fetch as unknown as Mock).mock.calls[0];
+      const [url] = (fetch as unknown as Mock).mock.calls[0] as [string];
       expect(url).toBe("https://api.x.com/2/tweets?ids=1,2,3");
     });
 
@@ -329,7 +329,7 @@ describe("x client", () => {
       expect(mediaId).toBe("media-1");
       expect(fetch).toHaveBeenCalledTimes(3);
 
-      const [initUrl, initInit] = (fetch as unknown as Mock).mock.calls[0];
+      const [initUrl, initInit] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(initUrl).toBe("https://api.x.com/2/media/upload");
       const initForm = initInit.body as FormData;
       expect(initForm.get("command")).toBe("INIT");
@@ -339,14 +339,14 @@ describe("x client", () => {
       // multipart/form-data: fetch sets the Content-Type/boundary itself.
       expect(initInit.headers as Record<string, string>).not.toHaveProperty("Content-Type");
 
-      const [, appendInit] = (fetch as unknown as Mock).mock.calls[1];
+      const [, appendInit] = (fetch as unknown as Mock).mock.calls[1] as [string, RequestInit];
       const appendForm = appendInit.body as FormData;
       expect(appendForm.get("command")).toBe("APPEND");
       expect(appendForm.get("media_id")).toBe("media-1");
       expect(appendForm.get("segment_index")).toBe("0");
       expect(appendForm.get("media")).toBeInstanceOf(Blob);
 
-      const [, finalizeInit] = (fetch as unknown as Mock).mock.calls[2];
+      const [, finalizeInit] = (fetch as unknown as Mock).mock.calls[2] as [string, RequestInit];
       const finalizeForm = finalizeInit.body as FormData;
       expect(finalizeForm.get("command")).toBe("FINALIZE");
       expect(finalizeForm.get("media_id")).toBe("media-1");
@@ -362,7 +362,7 @@ describe("x client", () => {
       const mediaId = await uploadImage(new Uint8Array([9]) as Uint8Array<ArrayBuffer>, "image/jpeg");
       expect(mediaId).toBe("media-2");
 
-      const [statusUrl, statusInit] = (fetch as unknown as Mock).mock.calls[3];
+      const [statusUrl, statusInit] = (fetch as unknown as Mock).mock.calls[3] as [string, RequestInit];
       expect(statusUrl).toBe("https://api.x.com/2/media/upload?command=STATUS&media_id=media-2");
       expect(statusInit.method).toBe("GET");
     });
@@ -400,7 +400,7 @@ describe("x client", () => {
         jsonResponse(200, { data: { id: "1", username: "examplebrand", name: "Acme" } }),
       );
       await expect(getMe()).resolves.toEqual({ id: "1", username: "examplebrand", name: "Acme" });
-      const [url] = (fetch as unknown as Mock).mock.calls[0];
+      const [url] = (fetch as unknown as Mock).mock.calls[0] as [string];
       expect(url).toBe("https://api.x.com/2/users/me");
     });
 

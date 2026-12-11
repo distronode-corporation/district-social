@@ -86,7 +86,7 @@ describe("linkedin client", () => {
     it("sends the bearer token, LinkedIn-Version, and Restli protocol headers on every call", async () => {
       (fetch as unknown as Mock).mockResolvedValue(jsonResponse(200, ORG_ACL_BODY));
       await getOrganizationUrn();
-      const [, init] = (fetch as unknown as Mock).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       const headers = init.headers as Record<string, string>;
       expect(headers.Authorization).toBe(`Bearer ${TOKEN}`);
       expect(headers["LinkedIn-Version"]).toBe(LINKEDIN_VERSION);
@@ -283,9 +283,9 @@ describe("linkedin client", () => {
       const result = await createPost({ commentary: "hello from Acme" });
       expect(result.ref).toBe("urn:li:share:0000000000000000000");
 
-      const [url, init] = (fetch as unknown as Mock).mock.calls[1];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[1] as [string, RequestInit];
       expect(url).toBe("https://api.linkedin.com/rest/posts");
-      const body = JSON.parse(init.body as string);
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body).toEqual({
         author: "urn:li:organization:100000001",
         commentary: "hello from Acme",
@@ -303,8 +303,8 @@ describe("linkedin client", () => {
 
       await createPost({ commentary: "with an image", media: { id: "urn:li:image:abc", altText: "a screenshot" } });
 
-      const [, init] = (fetch as unknown as Mock).mock.calls[1];
-      const body = JSON.parse(init.body as string);
+      const [, init] = (fetch as unknown as Mock).mock.calls[1] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body.content).toEqual({ media: { id: "urn:li:image:abc", altText: "a screenshot" } });
     });
 
@@ -320,8 +320,8 @@ describe("linkedin client", () => {
 
       await createPost({ commentary: "no alt text", media: { id: "urn:li:image:def" } });
 
-      const [, init] = (fetch as unknown as Mock).mock.calls[1];
-      const body = JSON.parse(init.body as string);
+      const [, init] = (fetch as unknown as Mock).mock.calls[1] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as { content: { media: object } };
       expect(body.content).toEqual({ media: { id: "urn:li:image:def" } });
       expect("altText" in body.content.media).toBe(false);
     });
@@ -356,7 +356,7 @@ describe("linkedin client", () => {
     it("resolves on a normal successful delete (204)", async () => {
       (fetch as unknown as Mock).mockResolvedValue(emptyResponse(204));
       await expect(deletePost("urn:li:share:123")).resolves.toBeUndefined();
-      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(url).toBe(`https://api.linkedin.com/rest/posts/${encodeURIComponent("urn:li:share:123")}`);
       expect(init.method).toBe("DELETE");
       expect((init.headers as Record<string, string>)["X-RestLi-Method"]).toBe("DELETE");
@@ -382,7 +382,7 @@ describe("linkedin client", () => {
 
       await getPostsBatch(["urn:li:share:1", "urn:li:share:2"]);
 
-      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(url).toBe(
         `https://api.linkedin.com/rest/posts?ids=List(${encodeURIComponent("urn:li:share:1")},${encodeURIComponent("urn:li:share:2")})`,
       );
@@ -440,7 +440,7 @@ describe("linkedin client", () => {
       const bytes = new Uint8Array([1, 2, 3]);
       await uploadImageBytes("https://www.linkedin.com/dms-uploads/abc", bytes, "image/png");
 
-      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(url).toBe("https://www.linkedin.com/dms-uploads/abc");
       expect(init.method).toBe("PUT");
       // Sent as a Blob (see linkedin.ts's uploadImageBytes comment: a bare
@@ -667,7 +667,7 @@ describe("linkedin client", () => {
 
       expect(await getPostShareStatistics(SHARE)).toEqual({ impressionCount: 5287 });
 
-      const [url, init] = fetchMock().mock.calls[0];
+      const [url, init] = fetchMock().mock.calls[0] as [string, RequestInit];
       expect(url).toBe(
         "https://api.linkedin.com/rest/organizationalEntityShareStatistics?q=organizationalEntity" +
           `&organizationalEntity=urn%3Ali%3Aorganization%3A${FIXTURE_LINKEDIN_ORG}` +

@@ -33,6 +33,7 @@ import { pinterestTransport } from "../pinterest-transport.js";
 import { PublishPreflightError, publishDestination } from "../publish.js";
 import type { DirectPublishInput, PublishDestination } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { stringContaining, stringMatching } from "./helpers/matchers.js";
 
 const createPinMock = createPin as unknown as Mock;
 const getPinMock = getPin as unknown as Mock;
@@ -163,7 +164,7 @@ describe("pinterest transport", () => {
       );
       // The copy itself carries no URL, which is exactly why the link has to
       // travel separately.
-      expect(createPinMock.mock.calls[0][0].description).not.toContain("http");
+      expect((createPinMock.mock.calls[0][0] as { description: string }).description).not.toContain("http");
     });
 
     // A tracked pin links straight to the post with its UTMs (no /l/ redirect,
@@ -381,7 +382,7 @@ describe("pinterest transport: non-Error failures, url-less assets and media hos
       pinterestTransport.publishNow(input({ media: [image({ url: undefined, path: "/lib/a.png" }), image()] })),
     ).rejects.toMatchObject({
       name: "PublishPreflightError",
-      message: expect.stringContaining("pinterest: media asset /lib/a.png has no public url"),
+      message: stringContaining("pinterest: media asset /lib/a.png has no public url"),
     });
     expect(createPinMock).not.toHaveBeenCalled();
   });
@@ -392,7 +393,7 @@ describe("pinterest transport: non-Error failures, url-less assets and media hos
       pinterestTransport.publishNow(
         input({ media: [image(), image({ type: "gif", mimeType: "image/gif", path: "/lib/a.gif" })] }),
       ),
-    ).rejects.toMatchObject({ name: "PublishPreflightError", message: expect.stringMatching(/animated GIFs/) });
+    ).rejects.toMatchObject({ name: "PublishPreflightError", message: stringMatching(/animated GIFs/) });
     expect(fetchMock()).not.toHaveBeenCalled();
     expect(createPinMock).not.toHaveBeenCalled();
   });

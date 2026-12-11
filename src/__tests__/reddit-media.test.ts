@@ -54,6 +54,7 @@ import { fetchMediaBytes, MEDIA_FETCH_MAX_BYTES } from "../media-fetch.js";
 import { redditTransport } from "../reddit-transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 import type { DirectPublishInput, PublishDestination } from "../transport.js";
+import { objectContaining, anyOf } from "./helpers/matchers.js";
 
 const submitPostMock = submitPost as unknown as Mock;
 const uploadMock = uploadMediaAsset as unknown as Mock;
@@ -245,7 +246,7 @@ describe("reddit media upload: the asset fetch", () => {
 
     await redditTransport.publishNow(input({ content: "", media: [image()] }));
 
-    expect(fetch).toHaveBeenCalledWith("https://cdn.example.com/card.png", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(fetch).toHaveBeenCalledWith("https://cdn.example.com/card.png", objectContaining({ signal: anyOf(AbortSignal) }));
     expect(uploadMock).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), "card.png", "image/png");
   });
 

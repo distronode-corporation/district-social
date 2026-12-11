@@ -64,7 +64,7 @@ describe("vendorFetch", () => {
       vendorFetch("https://api.example/x", { method: "POST", body: "b", signal: callerSignal }, { timeoutMs: 1000, wrap }),
     ).resolves.toBe(res);
 
-    const [url, init] = fetchMock.mock.calls[0]!;
+    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
     expect(url).toBe("https://api.example/x");
     expect(init.method).toBe("POST");
     expect(init.body).toBe("b");

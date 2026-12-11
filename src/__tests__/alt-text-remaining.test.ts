@@ -105,7 +105,7 @@ describe("x alt text", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({}));
     await setMediaAltText("media-77", "A red bicycle");
 
-    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    const [url, init] = fetchMock.mock.calls.at(-1)! as [string, RequestInit];
     expect(String(url)).toContain("/media/metadata");
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({
       id: "media-77",
@@ -119,7 +119,7 @@ describe("x alt text", () => {
     await setMediaAltText("media-77", "x".repeat(X_ALT_TEXT_MAX + 500));
 
     const init = fetchMock.mock.calls.at(-1)![1] as RequestInit;
-    const sent = JSON.parse(init.body as string).metadata.alt_text.text;
+    const sent = (JSON.parse(init.body as string) as { metadata: { alt_text: { text: string } } }).metadata.alt_text.text;
     expect(sent).toHaveLength(X_ALT_TEXT_MAX);
   });
 

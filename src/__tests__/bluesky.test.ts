@@ -176,7 +176,7 @@ describe("bluesky client", () => {
         text: "hello",
         images: [{ blob, alt: "a photo of the product" }],
       });
-      const record = mockPost.mock.calls[0][0];
+      const record = mockPost.mock.calls[0][0] as { embed?: unknown; reply?: unknown };
       expect(record.embed).toEqual({
         $type: "app.bsky.embed.images",
         images: [{ image: blob, alt: "a photo of the product" }],
@@ -188,7 +188,7 @@ describe("bluesky client", () => {
       const thumb = { ref: "thumb-ref" } as unknown as BlobRef;
       const external = { uri: "https://news.example.com/a", title: "T", description: "D", thumb };
       await createPost({ text: "hello https://news.example.com/a", external });
-      expect(mockPost.mock.calls[0][0].embed).toEqual({ $type: "app.bsky.embed.external", external });
+      expect((mockPost.mock.calls[0][0] as { embed?: unknown }).embed).toEqual({ $type: "app.bsky.embed.external", external });
     });
 
     it("keeps the images, not the card, when a post somehow carries both (one embed per record)", async () => {
@@ -199,7 +199,7 @@ describe("bluesky client", () => {
         images: [{ blob, alt: "alt" }],
         external: { uri: "https://news.example.com/a", title: "T", description: "D" },
       });
-      expect(mockPost.mock.calls[0][0].embed.$type).toBe("app.bsky.embed.images");
+      expect((mockPost.mock.calls[0][0] as { embed: { $type: string } }).embed.$type).toBe("app.bsky.embed.images");
     });
 
     it("builds a reply with independent root and parent StrongRefs", async () => {
@@ -207,7 +207,7 @@ describe("bluesky client", () => {
       const root = { uri: "at://did:plc:x/app.bsky.feed.post/root", cid: "cid-root" };
       const parent = { uri: "at://did:plc:x/app.bsky.feed.post/mid", cid: "cid-mid" };
       await createReply({ text: "follow-up", root, parent });
-      const record = mockPost.mock.calls[0][0];
+      const record = mockPost.mock.calls[0][0] as { embed?: unknown; reply?: unknown };
       expect(record.reply).toEqual({ root, parent });
     });
 

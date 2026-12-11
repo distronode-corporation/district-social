@@ -57,7 +57,7 @@ function route(answers: Record<string, Array<Response | Error>>): void {
 
 function calls(path: string): Array<{ url: URL; body: unknown }> {
   return (fetchMock.mock.calls as Array<[string, RequestInit]>)
-    .map(([url, init]) => ({ url: new URL(url), body: init.body ? JSON.parse(init.body as string) : undefined }))
+    .map(([url, init]) => ({ url: new URL(url), body: init.body ? (JSON.parse(init.body as string) as unknown) : undefined }))
     .filter((c) => c.url.pathname.endsWith(path));
 }
 

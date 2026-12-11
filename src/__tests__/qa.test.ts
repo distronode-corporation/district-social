@@ -26,6 +26,7 @@ import {
 } from "../qa.js";
 import type { Draft, MediaAsset, Platform, PlatformRender, QAIssue, QAReport } from "../types.js";
 import { UNTRUSTED_DATA_RULES } from "../untrusted.js";
+import { stringContaining } from "./helpers/matchers.js";
 
 /** A brand context with a name and tracked-link domains, as a pack would bind them. */
 const ACME: BrandContext = {
@@ -1183,7 +1184,7 @@ describe("qa", () => {
       expect(report.llmSummary).toBeUndefined();
       expect(report.issues.find((i) => i.code === "llm-qa-unavailable")).toMatchObject({
         severity: "fail",
-        message: expect.stringContaining("the model declined the request (refusal: general_harms)"),
+        message: stringContaining("the model declined the request (refusal: general_harms)"),
       });
     });
   });

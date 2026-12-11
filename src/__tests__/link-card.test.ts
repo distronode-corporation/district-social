@@ -396,7 +396,7 @@ describe("bluesky transport link card", () => {
     uploadBlobMock.mockResolvedValue(thumb);
     await publish(LINK_FACETS);
     expect(uploadBlobMock).toHaveBeenCalledWith(new Uint8Array([137, 80, 78, 71]), "image/png");
-    expect(createPostMock.mock.calls[0][0].external).toEqual({
+    expect((createPostMock.mock.calls[0][0] as { external?: unknown }).external).toEqual({
       uri: PAGE,
       title: "Launch & learn",
       description: "Voice AI <now>",
@@ -407,14 +407,14 @@ describe("bluesky transport link card", () => {
   it("posts the card without a thumb when the page has no image, and when the thumb upload is refused", async () => {
     route({ [PAGE]: () => html(`<meta property="og:title" content="T">`) });
     await publish(LINK_FACETS);
-    expect(createPostMock.mock.calls[0][0].external).toEqual({ uri: PAGE, title: "T", description: "" });
+    expect((createPostMock.mock.calls[0][0] as { external?: unknown }).external).toEqual({ uri: PAGE, title: "T", description: "" });
     expect(uploadBlobMock).not.toHaveBeenCalled();
 
     createPostMock.mockClear();
     route({ [PAGE]: () => html(OG), "https://news.example.com/img/card.png": () => png() });
     uploadBlobMock.mockRejectedValue(new Error("BlobTooLarge"));
     await publish(LINK_FACETS);
-    expect(createPostMock.mock.calls[0][0].external).toEqual({ uri: PAGE, title: "Launch & learn", description: "Voice AI <now>" });
+    expect((createPostMock.mock.calls[0][0] as { external?: unknown }).external).toEqual({ uri: PAGE, title: "Launch & learn", description: "Voice AI <now>" });
     expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(/thumb upload failed.*BlobTooLarge/));
   });
 

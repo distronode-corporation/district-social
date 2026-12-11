@@ -41,6 +41,7 @@ import { threadsTransport, liftTopicTag, VIDEO_POLL } from "../threads-transport
 import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput, DirectQueuedReply } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { stringContaining } from "./helpers/matchers.js";
 
 const getMediaInsightsMock = getMediaInsights as unknown as Mock;
 const getUserInsightsMock = getUserInsights as unknown as Mock;
@@ -114,7 +115,7 @@ describe("threads transport", () => {
         connected: false,
         accountId: "",
         displayName: "",
-        reason: expect.stringContaining("Invalid OAuth access token"),
+        reason: stringContaining("Invalid OAuth access token"),
       });
     });
   });
@@ -678,7 +679,7 @@ describe("cross-share to Instagram Story", () => {
     createContainerMock.mockResolvedValueOnce({ id: "container-1" });
     publishContainerMock.mockResolvedValueOnce({ id: "post-3" });
     await threadsTransport.publishNow(input());
-    expect(createContainerMock.mock.calls[0]![0].crossShareToIgStory).toBeUndefined();
+    expect((createContainerMock.mock.calls[0]![0] as { crossShareToIgStory?: unknown }).crossShareToIgStory).toBeUndefined();
   });
 });
 

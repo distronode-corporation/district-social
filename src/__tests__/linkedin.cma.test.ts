@@ -46,6 +46,7 @@ import {
 } from "../linkedin.js";
 import { FIXTURE_LINKEDIN_ORG, FIXTURE_LINKEDIN_ORG_URN, FIXTURE_LINKEDIN_POST_ID_2, FIXTURE_LINKEDIN_UGC_URN } from "./helpers/fixtures.js";
 import { ResponseShapeError } from "../http/shape.js";
+import { stringMatching } from "./helpers/matchers.js";
 
 const TOKEN = "SECRET-ACCESS-TOKEN-abcdefghijklmnopqrstuvwxyz0123456789";
 const ORG = FIXTURE_LINKEDIN_ORG_URN;
@@ -167,8 +168,8 @@ describe("withLinkedInCallLog (the agent publish's evidence)", () => {
       await expect(getPost(POST)).rejects.toThrow(LinkedInError);
     });
     expect(calls).toEqual([
-      { at: expect.stringMatching(/Z$/), method: "GET", path: `/rest/socialActions/${encodeURIComponent(POST)}/comments`, status: 200, liUuid: "first" },
-      { at: expect.stringMatching(/Z$/), method: "GET", path: `/rest/posts/${encodeURIComponent(POST)}`, status: 404, liUuid: null },
+      { at: stringMatching(/Z$/), method: "GET", path: `/rest/socialActions/${encodeURIComponent(POST)}/comments`, status: 200, liUuid: "first" },
+      { at: stringMatching(/Z$/), method: "GET", path: `/rest/posts/${encodeURIComponent(POST)}`, status: 404, liUuid: null },
     ]);
     // The record carries the same time as its line.
     expect(logLines()[0]).toContain(calls[0]!.at);
@@ -570,7 +571,7 @@ describe("time-bound statistics", () => {
 });
 
 describe("the call ledger: setLinkedInCallSink and withLinkedInCallContext", () => {
-  const AT = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  const AT = stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   let error: MockInstance<(...data: unknown[]) => void>;
   beforeEach(() => {
     error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -654,7 +655,7 @@ describe("the call ledger: setLinkedInCallSink and withLinkedInCallContext", () 
         logLinkedInCall({ method: "POST", path: "/rest/posts", status: 201, liUuid: "B" });
       }),
     ]);
-    const tags = Object.fromEntries(rows.map((r) => [r.liUuid, [r.context, r.draftId]]));
+    const tags = Object.fromEntries(rows.map((r): [string, unknown] => [String(r.liUuid), [r.context, r.draftId]]));
     expect(tags).toEqual({ A: ["agent", "a"], B: ["autopilot", "b"] });
   });
 

@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 function lastCall(): { url: string; init: RequestInit } {
-  const [url, init] = fetchMock.mock.calls[fetchMock.mock.calls.length - 1];
+  const [url, init] = fetchMock.mock.calls[fetchMock.mock.calls.length - 1] as [string, RequestInit];
   return { url: String(url), init: init as RequestInit };
 }
 

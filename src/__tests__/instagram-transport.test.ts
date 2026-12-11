@@ -23,6 +23,7 @@ import { REELS_POLL, instagramTransport, isAiGeneratedAsset } from "../instagram
 import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { objectContaining } from "./helpers/matchers.js";
 
 const graphRequestMock = graphRequest as unknown as Mock;
 const metaCredentialsMock = metaCredentials as unknown as Mock;
@@ -135,7 +136,7 @@ describe("instagram transport", () => {
         "ig-user-1/media",
         expect.objectContaining({
           method: "POST",
-          params: expect.objectContaining({
+          params: objectContaining({
             image_url: "https://cdn.example.com/photo.jpg",
             caption: "caption copy",
             alt_text: "a photo of the Acme dashboard",
@@ -214,14 +215,14 @@ describe("instagram transport", () => {
       expect(graphRequestMock).toHaveBeenNthCalledWith(
         1,
         "ig-user-1/media",
-        expect.objectContaining({ params: expect.objectContaining({ is_carousel_item: true }) }),
+        objectContaining({ params: objectContaining({ is_carousel_item: true }) }),
       );
-      expect(graphRequestMock.mock.calls[0][1].params).not.toHaveProperty("caption");
+      expect((graphRequestMock.mock.calls[0][1] as { params: unknown }).params).not.toHaveProperty("caption");
       expect(graphRequestMock).toHaveBeenNthCalledWith(
         5,
         "ig-user-1/media",
         expect.objectContaining({
-          params: expect.objectContaining({ media_type: "CAROUSEL", caption: "caption copy", children: "child-1,child-2" }),
+          params: objectContaining({ media_type: "CAROUSEL", caption: "caption copy", children: "child-1,child-2" }),
         }),
       );
     });
@@ -310,7 +311,7 @@ describe("instagram transport", () => {
         await instagramTransport.publishNow(
           input({ render: render({ instagramTrialReel: "SS_PERFORMANCE" }), media: [clip()] }),
         );
-        const params = graphRequestMock.mock.calls[0][1].params;
+        const params = (graphRequestMock.mock.calls[0][1] as { params: Record<string, unknown> }).params;
         expect(params.trial_params).toBe('{"graduation_strategy":"SS_PERFORMANCE"}');
         expect(params.share_to_feed).toBeUndefined();
       });
@@ -321,7 +322,7 @@ describe("instagram transport", () => {
       ])("discloses an AI-generated video (%s) with is_ai_generated", async (_label, extra) => {
         happyReel();
         await instagramTransport.publishNow(input({ media: [{ ...clip(), ...extra } as MediaAsset] }));
-        expect(graphRequestMock.mock.calls[0][1].params.is_ai_generated).toBe(true);
+        expect((graphRequestMock.mock.calls[0][1] as { params: Record<string, unknown> }).params.is_ai_generated).toBe(true);
       });
 
       it("polls a Reel container on the video budget, not the 12 s image one", async () => {
@@ -434,7 +435,7 @@ describe("instagram transport", () => {
         1,
         "ig-user-1/media",
         expect.objectContaining({
-          params: expect.objectContaining({
+          params: objectContaining({
             image_url: "https://media.example.com/social-hq/assets/abc/fit-1f4c2b9a77de.jpeg",
           }),
         }),

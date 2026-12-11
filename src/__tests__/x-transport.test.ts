@@ -39,6 +39,7 @@ import { xTransport } from "../x-transport.js";
 import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput, DirectQueuedReply, PublishDestination } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { stringContaining } from "./helpers/matchers.js";
 
 const createTweetMock = createTweet as unknown as Mock;
 const deleteTweetMock = deleteTweet as unknown as Mock;
@@ -507,7 +508,7 @@ describe("x transport: non-Error failures, alt text, url-less assets and media h
 
     await expect(xTransport.publishNow(input({ media: [asset] }))).rejects.toMatchObject({
       name: "PublishPreflightError",
-      message: expect.stringContaining("x: media asset /lib/a.png has no public url"),
+      message: stringContaining("x: media asset /lib/a.png has no public url"),
     });
     expect(createTweetMock).not.toHaveBeenCalled();
   });

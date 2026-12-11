@@ -19,6 +19,7 @@ import {
 import { deterministicChecks, isMechanicallyFixable, qaScore, runQa } from "../qa.js";
 import type { Draft, MediaAsset, PlatformRender, QAIssue, QAReport } from "../types.js";
 import { UNTRUSTED_DATA_RULES } from "../untrusted.js";
+import { anyOf } from "./helpers/matchers.js";
 
 const MB = 1024 * 1024;
 
@@ -482,7 +483,7 @@ describe("reviseRenders", () => {
     expect(prompt).toContain("The existing copy that needs trimming.");
     expect(prompt).toContain("too long");
     // Structured output, no sampling knobs (Sonnet 5.5 400s on non-default ones).
-    expect(genJsonMock.mock.calls[0]![1]).toEqual({ schema: expect.any(Object) });
+    expect(genJsonMock.mock.calls[0]![1]).toEqual({ schema: anyOf(Object) });
   });
 
   it("⛔ fences the source and the versions as data beside the standing rules (security follow-up B3)", async () => {

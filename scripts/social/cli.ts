@@ -498,7 +498,7 @@ export function createProgram(deps: CliDeps = {}): Command {
         "--checklist",
         "per platform, the fields to paste in the order its settings page shows them, with the apply mode and image sizes",
       )
-      .action((o) => {
+      .action((o: { checklist?: boolean }) => {
         // Prints only: nothing here writes to any platform.
         console.log(o.checklist ? profiles.checklist() : profiles.summary());
       });
@@ -514,8 +514,8 @@ export function isMain(argv1: string | undefined, basename: string): boolean {
 
 /** Runs a program on process.argv; a command's error prints as `error: <message>` and exits 1. */
 export function runCli(program: Command): void {
-  program.parseAsync().catch((err) => {
-    console.error(`error: ${err.message}`);
+  program.parseAsync().catch((err: unknown) => {
+    console.error(`error: ${(err as Error).message}`);
     process.exit(1);
   });
 }

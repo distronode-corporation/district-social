@@ -22,6 +22,7 @@ import {
 } from "../meta-graph.js";
 import { isUnknownOutcome } from "../retry.js";
 import { ResponseShapeError } from "../shape.js";
+import { stringContaining } from "../../__tests__/helpers/matchers.js";
 
 const TOKEN = "page-token-abc";
 const SECRET = "app-secret-xyz";
@@ -82,7 +83,7 @@ describe("graphRequest", () => {
       accessToken: TOKEN,
       appSecret: SECRET,
     });
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(String(url)).not.toContain("appsecret_proof");
     const body = new URLSearchParams(String((init as RequestInit).body as string | URLSearchParams));
     expect(body.get("appsecret_proof")).toBe(appsecretProof(TOKEN, SECRET));
@@ -468,7 +469,7 @@ describe("ruploadHostedVideo", () => {
     await expect(ruploadHostedVideo("v1", CLIP, AUTH)).rejects.toMatchObject({
       name: "MetaGraphError",
       status: 502,
-      message: expect.stringContaining("non-JSON response (502): <html>bad gateway"),
+      message: stringContaining("non-JSON response (502): <html>bad gateway"),
     });
   });
 

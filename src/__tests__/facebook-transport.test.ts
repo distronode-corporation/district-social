@@ -26,6 +26,7 @@ import { PublishPreflightError } from "../publish.js";
 import { isRejection, isUnknownOutcome } from "../retry.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { stringContaining, objectContaining } from "./helpers/matchers.js";
 
 const graphRequestMock = graphRequest as unknown as Mock;
 const metaCredentialsMock = metaCredentials as unknown as Mock;
@@ -156,7 +157,7 @@ describe("facebook transport", () => {
         facebookTransport.publishNow(input({ media: [image({ path: "/lib/a.png", url: undefined })] })),
       ).rejects.toMatchObject({
         name: "PublishPreflightError",
-        message: expect.stringContaining("facebook: media asset /lib/a.png has no public url"),
+        message: stringContaining("facebook: media asset /lib/a.png has no public url"),
       });
       expect(graphRequestMock).not.toHaveBeenCalled();
     });
@@ -327,7 +328,7 @@ describe("facebook transport", () => {
       await vi.runAllTimersAsync();
       await assertion;
       expect(graphRequestMock).toHaveBeenCalledTimes(25); // start + 24 reads
-      expect(graphRequestMock.mock.calls.some(([, opts]) => opts?.params?.upload_phase === "finish")).toBe(false);
+      expect((graphRequestMock.mock.calls as Array<[string, { params?: Record<string, unknown> }?]>).some(([, opts]) => opts?.params?.upload_phase === "finish")).toBe(false);
       vi.useRealTimers();
     });
 
@@ -822,7 +823,7 @@ describe("facebook transport: GIF", () => {
     );
     expect(graphRequestMock).toHaveBeenCalledWith(
       "page-1/photos",
-      expect.objectContaining({ params: expect.objectContaining({ url: "https://cdn.example.com/a.gif" }) }),
+      objectContaining({ params: objectContaining({ url: "https://cdn.example.com/a.gif" }) }),
     );
     expect(result.ref).toBe("page-1_9:photo:photo-9");
   });

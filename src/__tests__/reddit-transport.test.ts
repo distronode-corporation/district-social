@@ -175,7 +175,7 @@ describe("reddit transport", () => {
 
       expect(submitPostMock).toHaveBeenCalledWith(expect.objectContaining({ kind: "self" }));
       expect(submitPostMock.mock.calls[0][0]).not.toHaveProperty("url");
-      expect(submitPostMock.mock.calls[0][0].text).toBeTruthy();
+      expect((submitPostMock.mock.calls[0][0] as { text?: string }).text).toBeTruthy();
     });
 
     it("falls back to a LINK post only when there is no copy to lose", async () => {

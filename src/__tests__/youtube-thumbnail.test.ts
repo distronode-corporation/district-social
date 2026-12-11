@@ -66,7 +66,7 @@ function routeFetch(thumb: () => Response): void {
 
 function initBody(): { status: Record<string, unknown> } {
   const call = fetchMock().mock.calls.find(([u]) => String(u).includes("uploadType=resumable"));
-  return JSON.parse(call![1].body as string) as { status: Record<string, unknown> };
+  return JSON.parse((call![1] as RequestInit).body as string) as { status: Record<string, unknown> };
 }
 
 function thumbCalls(): unknown[][] {
@@ -84,7 +84,7 @@ describe("setThumbnail", () => {
     fetchMock().mockResolvedValue(new Response(JSON.stringify({ kind: "youtube#thumbnailSetResponse", items: [] })));
     const bytes = new Uint8Array([7, 8]);
     await setThumbnail("vid-1", bytes, "image/png");
-    const [url, init] = fetchMock().mock.calls[0];
+    const [url, init] = fetchMock().mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`${THUMB_URL}?videoId=vid-1`);
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({ Authorization: `Bearer ${TOKEN}`, "Content-Type": "image/png" });

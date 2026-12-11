@@ -84,7 +84,7 @@ describe("youtube client", () => {
         jsonResponse(200, { items: [{ id: "v1" }] }),
       );
       await getVideos(["v1"]);
-      const [, init] = (fetch as unknown as Mock).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
     });
   });
@@ -117,7 +117,7 @@ describe("youtube client", () => {
       expect(video).toEqual({ id: "vid-1", title: "A demo video", privacyStatus: "public" });
       expect(fetchMock).toHaveBeenCalledTimes(2);
 
-      const [initUrl, initInit] = fetchMock.mock.calls[0];
+      const [initUrl, initInit] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(initUrl).toBe(`${UPLOAD_URL}?uploadType=resumable&part=snippet,status`);
       expect(initInit.method).toBe("POST");
       const initHeaders = initInit.headers as Record<string, string>;
@@ -125,13 +125,13 @@ describe("youtube client", () => {
       expect(initHeaders["Content-Type"]).toBe("application/json; charset=UTF-8");
       expect(initHeaders["X-Upload-Content-Length"]).toBe("4");
       expect(initHeaders["X-Upload-Content-Type"]).toBe("video/mp4");
-      const initBody = JSON.parse(initInit.body as string);
+      const initBody = JSON.parse(initInit.body as string) as Record<string, unknown>;
       expect(initBody).toEqual({
         snippet: { title: "A demo video", description: "some description", tags: ["ai", "demo"], categoryId: "28" },
         status: { privacyStatus: "public" },
       });
 
-      const [uploadUrl, uploadInit] = fetchMock.mock.calls[1];
+      const [uploadUrl, uploadInit] = fetchMock.mock.calls[1] as [string, RequestInit];
       expect(uploadUrl).toBe(`${UPLOAD_URL}?upload_id=abc123`);
       expect(uploadInit.method).toBe("PUT");
       const uploadHeaders = uploadInit.headers as Record<string, string>;
@@ -154,7 +154,7 @@ describe("youtube client", () => {
         mimeType: "video/mp4",
       });
 
-      const initBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+      const initBody = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string) as Record<string, unknown>;
       expect(initBody).toEqual({
         snippet: { title: "No extras", categoryId: "22" },
         status: { privacyStatus: "unlisted" },
@@ -213,7 +213,7 @@ describe("youtube client", () => {
       );
       const videos = await getVideos(["v1", "v2"]);
       expect(videos).toEqual([{ id: "v1" }, { id: "v2" }]);
-      const [url] = (fetch as unknown as Mock).mock.calls[0];
+      const [url] = (fetch as unknown as Mock).mock.calls[0] as [string];
       expect(url).toBe("https://www.googleapis.com/youtube/v3/videos?part=id&id=v1%2Cv2");
     });
 
@@ -235,7 +235,7 @@ describe("youtube client", () => {
     it("resolves on a 204 with no body", async () => {
       (fetch as unknown as Mock).mockResolvedValue(emptyResponse(204));
       await expect(deleteVideo("vid-1")).resolves.toBeUndefined();
-      const [url, init] = (fetch as unknown as Mock).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(url).toBe("https://www.googleapis.com/youtube/v3/videos?id=vid-1");
       expect(init.method).toBe("DELETE");
     });
@@ -275,7 +275,7 @@ describe("youtube client", () => {
       );
       const channel = await getMyChannel();
       expect(channel).toEqual({ id: "chan-1", title: "Acme" });
-      const [url] = (fetch as unknown as Mock).mock.calls[0];
+      const [url] = (fetch as unknown as Mock).mock.calls[0] as [string];
       expect(url).toBe("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true");
     });
 

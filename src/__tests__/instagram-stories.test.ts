@@ -16,6 +16,7 @@ import { instagramTransport } from "../instagram-transport.js";
 import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { objectContaining } from "./helpers/matchers.js";
 
 const graphRequestMock = graphRequest as unknown as Mock;
 const metaCredentialsMock = metaCredentials as unknown as Mock;
@@ -160,7 +161,7 @@ describe("instagram Stories", () => {
     expect(graphRequestMock).toHaveBeenNthCalledWith(
       1,
       "ig-user-1/media",
-      expect.objectContaining({ params: expect.objectContaining({ caption: "caption copy" }) }),
+      objectContaining({ params: objectContaining({ caption: "caption copy" }) }),
     );
   });
 });

@@ -39,6 +39,7 @@ import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 import { FIXTURE_LINKEDIN_ORG_URN } from "./helpers/fixtures.js";
+import { stringContaining, objectContaining } from "./helpers/matchers.js";
 
 const getOrganizationUrnMock = getOrganizationUrn as unknown as Mock;
 const assertLinkedInTokenMock = assertLinkedInToken as unknown as Mock;
@@ -103,7 +104,7 @@ describe("linkedin transport", () => {
     it("resolves (never rejects) connected:false with a reason when the credential is bad", async () => {
       getOrganizationUrnMock.mockRejectedValue(new LinkedInError(401, "invalid token", "GET", "/organizationAcls"));
       await expect(linkedinTransport.connectStatus()).resolves.toEqual(
-        expect.objectContaining({ connected: false, reason: expect.stringContaining("invalid token") }),
+        objectContaining({ connected: false, reason: stringContaining("invalid token") }),
       );
     });
 
@@ -241,7 +242,7 @@ describe("linkedin transport", () => {
         linkedinTransport.publishNow(input({ media: [media({ path: "/lib/a.png", url: undefined })] })),
       ).rejects.toMatchObject({
         name: "PublishPreflightError",
-        message: expect.stringContaining("linkedin: media asset /lib/a.png has no public url"),
+        message: stringContaining("linkedin: media asset /lib/a.png has no public url"),
       });
       expect(initializeImageUploadMock).not.toHaveBeenCalled();
       expect(createPostMock).not.toHaveBeenCalled();

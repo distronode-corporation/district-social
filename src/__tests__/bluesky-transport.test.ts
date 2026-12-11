@@ -38,6 +38,7 @@ import { SPECS } from "../specs.js";
 import type { DirectPublishInput, DirectQueuedReply } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 import { FIXTURE_BLUESKY_AT_URI, FIXTURE_BLUESKY_DID, FIXTURE_BLUESKY_RKEY } from "./helpers/fixtures.js";
+import { stringContaining, stringMatching } from "./helpers/matchers.js";
 
 const buildRichTextMock = buildRichText as unknown as Mock;
 const createPostMock = createPost as unknown as Mock;
@@ -267,7 +268,7 @@ describe("bluesky transport", () => {
         ),
       ).rejects.toMatchObject({
         name: "PublishPreflightError",
-        message: expect.stringContaining("bluesky: media asset /lib/second.png has no public url"),
+        message: stringContaining("bluesky: media asset /lib/second.png has no public url"),
       });
       expect(createPostMock).not.toHaveBeenCalled();
     });
@@ -457,7 +458,7 @@ describe("bluesky transport", () => {
         blueskyTransport.publishNow(input({ render: render({ content: heavy }), media: [media()] })),
       ).rejects.toMatchObject({
         name: "PublishPreflightError",
-        message: expect.stringMatching(/^bluesky: the post is 3750 UTF-8 bytes, over the post record's 3000-byte cap/),
+        message: stringMatching(/^bluesky: the post is 3750 UTF-8 bytes, over the post record's 3000-byte cap/),
       });
       expect(fetch).not.toHaveBeenCalled();
       expect(createPostMock).not.toHaveBeenCalled();
@@ -746,6 +747,6 @@ describe("publishNow: language tags", () => {
     createPostMock.mockResolvedValue({ uri: "at://did:plc:x/app.bsky.feed.post/root", cid: "cid-root" });
     await blueskyTransport.publishNow(input());
     expect(createPostMock.mock.calls[0]![0]).not.toHaveProperty("langs", expect.anything());
-    expect(createPostMock.mock.calls[0]![0].langs).toBeUndefined();
+    expect((createPostMock.mock.calls[0]![0] as { langs?: unknown }).langs).toBeUndefined();
   });
 });

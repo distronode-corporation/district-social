@@ -36,6 +36,7 @@ import {
 } from "../threads.js";
 import { appsecretProof } from "../meta-graph.js";
 import { rejectionOf } from "./helpers/rejection.js";
+import { stringContaining } from "./helpers/matchers.js";
 
 const TOKEN = "threads-user-token-abc";
 const SECRET = "threads-app-secret-xyz";
@@ -80,7 +81,7 @@ describe("request plumbing (via createContainer)", () => {
 
   it("sends appsecret_proof and access_token on a POST, in the body — never the request line", async () => {
     await createContainer({ mediaType: "TEXT", text: "hello" });
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(String(url)).not.toContain("appsecret_proof");
     const body = new URLSearchParams(String((init as RequestInit).body as string | URLSearchParams));
     expect(body.get("appsecret_proof")).toBe(appsecretProof(TOKEN, SECRET));
@@ -254,7 +255,7 @@ describe("pollContainerUntilFinished", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ status: "ERROR", error_message: "FAILED_PROCESSING_VIDEO" }));
     await expect(pollContainerUntilFinished("c1")).rejects.toMatchObject({
       name: "ThreadsError",
-      message: expect.stringContaining("FAILED_PROCESSING_VIDEO"),
+      message: stringContaining("FAILED_PROCESSING_VIDEO"),
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -283,7 +284,7 @@ describe("deleteThread", () => {
   it("DELETEs /{id} with the credential's access_token as a query param", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ success: true, deleted_id: "post-1" }));
     await expect(deleteThread("post-1")).resolves.toBeUndefined();
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect((init as RequestInit).method).toBe("DELETE");
     const parsed = new URL(String(url));
     expect(parsed.pathname).toBe(`/${THREADS_API_VERSION}/post-1`);

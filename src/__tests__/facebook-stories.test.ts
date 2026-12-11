@@ -148,7 +148,7 @@ describe("facebook Page Stories: video", () => {
     } finally {
       vi.useRealTimers();
     }
-    expect(graphRequestMock.mock.calls.some(([, opts]) => opts?.params?.upload_phase === "finish")).toBe(false);
+    expect((graphRequestMock.mock.calls as Array<[string, { params?: Record<string, unknown> }?]>).some(([, opts]) => opts?.params?.upload_phase === "finish")).toBe(false);
   });
 
   it("treats a finished video Story with no post_id as an unknown outcome", async () => {

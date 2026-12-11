@@ -22,7 +22,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { WorkloadIdentityError } from "@anthropic-ai/sdk/lib/credentials/types";
 
 const g = vi.hoisted(() => ({ request: vi.fn(), ctorArgs: [] as unknown[] }));
@@ -90,8 +90,8 @@ function happy(url: string): Response {
 }
 
 let dir: string;
-let info: ReturnType<typeof vi.spyOn>;
-let error: ReturnType<typeof vi.spyOn>;
+let info: MockInstance<(...data: unknown[]) => void>;
+let error: MockInstance<(...data: unknown[]) => void>;
 
 function settings(over: Partial<WifSettings> = {}): WifSettings {
   return {
