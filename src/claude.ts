@@ -122,16 +122,22 @@ export async function socialClaude(): Promise<Anthropic> {
  * `llm-qa-unavailable`, so a refused review can never publish.
  */
 export class ModelRefusedError extends Error {
-  constructor(readonly category: string | null) {
+  readonly category: string | null;
+
+  constructor(category: string | null) {
     super(`the model declined the request (refusal${category ? `: ${category}` : ""})`);
+    this.category = category;
     this.name = "ModelRefusedError";
   }
 }
 
 /** The model stopped before finishing (`max_tokens`, or any other non-final stop). */
 export class ModelIncompleteError extends Error {
-  constructor(readonly stopReason: string | null) {
+  readonly stopReason: string | null;
+
+  constructor(stopReason: string | null) {
     super(`the model stopped before finishing (stop_reason ${stopReason}); the partial reply was discarded`);
+    this.stopReason = stopReason;
     this.name = "ModelIncompleteError";
   }
 }

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * publishDraft's guards and bookkeeping.
@@ -21,9 +21,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
  */
 
 vi.mock("../media.js", () => ({
-  ensureUploaded: vi.fn(async (asset: { path: string; url?: string }) => {
+  ensureUploaded: vi.fn((asset: { path: string; url?: string }) => {
     asset.url ??= `https://cdn.example.test/${asset.path.split("/").pop()}`;
-    return asset;
+    return Promise.resolve(asset);
   }),
 }));
 
@@ -37,14 +37,15 @@ import { registerAggregator, registerTransport, resetTransports } from "../trans
 import type { Aggregator } from "../transport.js";
 import type { DirectTransport } from "../transport.js";
 import type { Draft, MediaAsset, Platform, PlatformRender } from "../types.js";
+import { objectContaining, anyOf } from "./helpers/matchers.js";
 
 // Typed to the DirectTransport members rather than left to inference. Inferred
 // from the default implementations alone these lock to `{ref: string}` and
 // `{connected, accountId, displayName}`, so a later mockResolvedValue carrying
 // `threadRoot`/`queued` or a `reason` is rejected, and `publishNow.mock.calls`
 // infers as a zero-length tuple.
-const publishNow = vi.fn<DirectTransport["publishNow"]>(async () => ({ ref: "post-1" }));
-const connectStatus = vi.fn<DirectTransport["connectStatus"]>(async () => ({
+const publishNow = vi.fn<DirectTransport["publishNow"]>(() => Promise.resolve({ ref: "post-1" }));
+const connectStatus = vi.fn<DirectTransport["connectStatus"]>(() => Promise.resolve({
   connected: true,
   accountId: "acct-1",
   displayName: "Acme",
@@ -57,7 +58,7 @@ function fakeTransport(platform: Platform): DirectTransport {
     connectStatus,
     publishNow,
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r: string) => `https://example.test/${r}`,
   };
 }
@@ -288,13 +289,13 @@ describe("publishDraft bookkeeping", () => {
     await publishDraft(d, { now: true });
     expect(d.source.media[0]!.url).toContain("https://cdn.example.test/");
     expect(publishNow).toHaveBeenCalledWith(
-      expect.objectContaining({ media: [expect.objectContaining({ url: expect.any(String) })] }),
+      objectContaining({ media: [objectContaining({ url: anyOf(String) })] }),
     );
   });
 
   it("uploads only the assets a sendable render selected, never the rest", async () => {
     // A skipped (unconnected) render's selection is not uploaded either.
-    connectStatus.mockImplementation(async () => ({ connected: true, accountId: "acct-1", displayName: "Acme" }));
+    connectStatus.mockImplementation(() => Promise.resolve({ connected: true, accountId: "acct-1", displayName: "Acme" }));
     const { ensureUploaded } = await import("../media.js");
     const d = draft({
       source: {
@@ -314,7 +315,7 @@ describe("publishDraft bookkeeping", () => {
       ],
     });
     await publishDraft(d, { now: true, skipUnconnected: true });
-    const uploaded = (ensureUploaded as unknown as ReturnType<typeof vi.fn>).mock.calls.map(
+    const uploaded = (ensureUploaded as unknown as Mock).mock.calls.map(
       (c) => (c[0] as MediaAsset).path,
     );
     expect(uploaded.sort()).toEqual(["/tmp/a.jpg", "/tmp/c.jpg"]);
@@ -380,17 +381,17 @@ describe("publishDraft bookkeeping", () => {
  * cadence/autopilot path, which is most of the volume.
  */
 describe("publishing to an aggregator-routed platform", () => {
-  const aggPublish = vi.fn(async () => ({ ref: "zp_1~t3_abc" }));
+  const aggPublish = vi.fn(() => Promise.resolve({ ref: "zp_1~t3_abc" }));
 
   function fakeAggregator(): Aggregator {
     return {
       id: "zernio",
       platforms: () => ["reddit"],
       channelRules: () => ({ maxLength: 40000, countMode: "utf16" }),
-      connectStatus: async () => ({ connected: true, accountId: "acc_1", displayName: "u/examplebrand" }),
+      connectStatus: () => Promise.resolve({ connected: true, accountId: "acc_1", displayName: "u/examplebrand" }),
       publishNow: aggPublish,
       deletePost: async () => {},
-      postFacts: async () => new Map(),
+      postFacts: () => Promise.resolve(new Map()),
       postUrl: (_p, ref) => `https://example.test/${ref}`,
     };
   }
@@ -767,8 +768,8 @@ describe("publishing concurrently", () => {
   it("still reports a throwing vendor as disconnected when the sweep is parallel", async () => {
     // `Promise.all` is only safe here because nothing inside can reject. One
     // unreachable vendor must land in `skipped`, not take the other eight down.
-    connectStatus.mockImplementation(async () => {
-      throw new Error("vendor 500");
+    connectStatus.mockImplementation(() => {
+      return Promise.reject(new Error("vendor 500"));
     });
     expect(await connectedAccounts({ fresh: true })).toEqual({});
   });
@@ -815,9 +816,9 @@ describe("publishing concurrently", () => {
   it("isolates a failing leg from a concurrent sibling, and records it in render order", async () => {
     // Keyed on the platform rather than on call order, because with the legs in
     // flight together `mockRejectedValueOnce` no longer names a specific leg.
-    publishNow.mockImplementation(async (input) => {
-      if (input.render.platform === "facebook") throw new Error("facebook 500");
-      return { ref: "post-ok" };
+    publishNow.mockImplementation((input) => {
+      if (input.render.platform === "facebook") return Promise.reject(new Error("facebook 500"));
+      return Promise.resolve({ ref: "post-ok" });
     });
 
     const d = draft({
@@ -832,10 +833,10 @@ describe("publishing concurrently", () => {
 
   it("puts a live leg's post-live warning in lastError, prefixed by its platform, and keeps the leg live", async () => {
     // A failed Facebook first comment used to reach only console.warn.
-    publishNow.mockImplementation(async (input) =>
-      input.render.platform === "facebook"
+    publishNow.mockImplementation((input) =>
+      Promise.resolve(input.render.platform === "facebook"
         ? { ref: "fb-live", warnings: ["first comment failed: (#200) nope"] }
-        : { ref: "post-ok" },
+        : { ref: "post-ok" }),
     );
 
     const d = draft({
@@ -854,7 +855,7 @@ describe("publishing concurrently", () => {
     let inFlight = 0;
     let peak = 0;
     const { ensureUploaded } = await import("../media.js");
-    const mock = ensureUploaded as unknown as ReturnType<typeof vi.fn>;
+    const mock = ensureUploaded as unknown as Mock;
     mock.mockImplementation(async (asset: MediaAsset) => {
       inFlight += 1;
       peak = Math.max(peak, inFlight);
@@ -901,10 +902,10 @@ describe("legs sharing an aggregator are sent one at a time", () => {
       id: "zernio",
       platforms: () => ["reddit", "twitter"],
       channelRules: () => ({ maxLength: 40000, countMode: "utf16" }),
-      connectStatus: async (p) => ({ connected: true, accountId: `acc_${p}`, displayName: "u/d" }),
+      connectStatus: (p) => Promise.resolve({ connected: true, accountId: `acc_${p}`, displayName: "u/d" }),
       publishNow: aggPublish,
       deletePost: async () => {},
-      postFacts: async () => new Map(),
+      postFacts: () => Promise.resolve(new Map()),
       postUrl: (_p, ref) => `https://example.test/${ref}`,
     });
     process.env.SOCIALMETA_TRANSPORT_OVERRIDES = JSON.stringify({
@@ -949,13 +950,13 @@ describe("legs sharing an aggregator are sent one at a time", () => {
     // The grouping must not accidentally serialise everything: the direct leg is
     // its own group and shares nothing with the aggregator's credential.
     const seen: string[] = [];
-    aggPublish.mockImplementation(async (platform) => {
+    aggPublish.mockImplementation((platform) => {
       seen.push(`agg:${platform}`);
-      return { ref: `zp_${platform}` };
+      return Promise.resolve({ ref: `zp_${platform}` });
     });
-    publishNow.mockImplementation(async (input) => {
+    publishNow.mockImplementation((input) => {
       seen.push(`direct:${input.render.platform}`);
-      return { ref: "post-1" };
+      return Promise.resolve({ ref: "post-1" });
     });
 
     const d = draft({
@@ -993,7 +994,7 @@ describe("a platform dropped by skipUnconnected", () => {
   it("is recorded on the draft with the vendor's own reason", async () => {
     process.env.SOCIALMETA_TRANSPORT_OVERRIDES = JSON.stringify({ bluesky: "direct", linkedin: "direct" });
     registerTransport(
-      statusTransport("linkedin", async () => ({
+      statusTransport("linkedin", () => Promise.resolve({
         connected: false,
         accountId: "",
         displayName: "",
@@ -1013,8 +1014,8 @@ describe("a platform dropped by skipUnconnected", () => {
   it("names a status check that threw, and an unrouted platform's missing route", async () => {
     process.env.SOCIALMETA_TRANSPORT_OVERRIDES = JSON.stringify({ bluesky: "direct", linkedin: "direct" });
     registerTransport(
-      statusTransport("linkedin", async () => {
-        throw new Error("token store unreachable");
+      statusTransport("linkedin", () => {
+        return Promise.reject(new Error("token store unreachable"));
       }),
     );
     const d = draft({
@@ -1032,7 +1033,7 @@ describe("a platform dropped by skipUnconnected", () => {
   it("says when a transport reports itself disconnected without giving a reason", async () => {
     process.env.SOCIALMETA_TRANSPORT_OVERRIDES = JSON.stringify({ bluesky: "direct", linkedin: "direct" });
     registerTransport(
-      statusTransport("linkedin", async () => ({ connected: false, accountId: "", displayName: "" })),
+      statusTransport("linkedin", () => Promise.resolve({ connected: false, accountId: "", displayName: "" })),
     );
     const d = draft({ renders: [render({ platform: "bluesky" }), render({ platform: "linkedin" })] });
 

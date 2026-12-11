@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { isUnknownOutcome } from "../retry.js";
 import { ResponseShapeError } from "../http/shape.js";
 
@@ -31,7 +31,7 @@ function jsonResponse(status: number, body: unknown): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => JSON.stringify(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
   } as unknown as Response;
 }
 
@@ -39,13 +39,13 @@ function emptyResponse(status: number): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => "",
+    text: () => Promise.resolve(""),
   } as unknown as Response;
 }
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
-  setPinterestTokenResolver(async () => TOKEN);
+  setPinterestTokenResolver(() => Promise.resolve(TOKEN));
 });
 
 describe("pinterest client", () => {
@@ -56,14 +56,14 @@ describe("pinterest client", () => {
     });
 
     it("throws when the resolver returns an empty token", async () => {
-      setPinterestTokenResolver(async () => "");
+      setPinterestTokenResolver(() => Promise.resolve(""));
       await expect(getPin("1")).rejects.toThrow(/empty token/);
     });
 
     it("calls the resolver fresh on every request rather than caching it", async () => {
-      const resolver = vi.fn(async () => TOKEN);
+      const resolver = vi.fn(() => Promise.resolve(TOKEN));
       setPinterestTokenResolver(resolver);
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { id: "1", link: null, title: null, board_id: "b1" }),
       );
       await getPin("1");
@@ -72,11 +72,11 @@ describe("pinterest client", () => {
     });
 
     it("sends the token as a Bearer header", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { id: "1", link: null, title: null, board_id: "b1" }),
       );
       await getPin("1");
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
     });
   });
@@ -89,7 +89,7 @@ describe("pinterest client", () => {
      * leg went back to pending and the ring pinned it again.
      */
     it("⛔ an empty-body 2xx is status 0 (the pin may be live), never a TypeError", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(emptyResponse(201));
+      (fetch as unknown as Mock).mockResolvedValue(emptyResponse(201));
 
       const err = await createPin({ boardId: "board-1", images: [{ contentType: "image/png", data: "YmFzZTY0" }] }).catch(
         (e: unknown) => e,
@@ -102,7 +102,7 @@ describe("pinterest client", () => {
     });
 
     it("creates a single-image pin and returns its id", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(201, { id: "pin-1", link: null, title: "A pin", board_id: "board-1" }),
       );
       const pin = await createPin({
@@ -113,10 +113,10 @@ describe("pinterest client", () => {
       });
       expect(pin).toEqual({ id: "pin-1", link: undefined, title: "A pin", boardId: "board-1" });
 
-      const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(url).toBe("https://api.pinterest.com/v5/pins");
       expect(init.method).toBe("POST");
-      const body = JSON.parse(init.body as string);
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body.board_id).toBe("board-1");
       expect(body.media_source).toEqual({
         source_type: "image_base64",
@@ -126,7 +126,7 @@ describe("pinterest client", () => {
     });
 
     it("builds a multiple_image_base64 carousel source for 2+ images", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(201, { id: "pin-2", link: null, title: null, board_id: "board-1" }),
       );
       await createPin({
@@ -136,8 +136,8 @@ describe("pinterest client", () => {
           { contentType: "image/png", data: "bbb" },
         ],
       });
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-      const body = JSON.parse(init.body as string);
+      const [, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body.media_source).toEqual({
         source_type: "multiple_image_base64",
         items: [
@@ -162,7 +162,7 @@ describe("pinterest client", () => {
     });
 
     it("wraps a vendor rejection (e.g. bad board id) in a PinterestError carrying the status", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(400, { code: 2, message: "board_id not found" }),
       );
       await expect(
@@ -171,7 +171,7 @@ describe("pinterest client", () => {
     });
 
     it("attaches an abort signal to the request (long create-pin timeout path)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(201, { id: "pin-3", link: null, title: null, board_id: "board-1" }),
       );
       await createPin({ boardId: "board-1", images: [{ contentType: "image/png", data: "x" }] });
@@ -179,24 +179,24 @@ describe("pinterest client", () => {
       // confirms a signal was attached at all; the two distinct constants
       // (15s vs 120s) are exercised implicitly by every other test in this
       // file using the short path (getPin/deletePin/listBoards/getUserAccount).
-      const [, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(init.signal).toBeInstanceOf(AbortSignal);
     });
   });
 
   describe("getPin", () => {
     it("returns the pin on success", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { id: "pin-1", link: "https://example.com", title: "t", board_id: "b1" }),
       );
       const pin = await getPin("pin-1");
       expect(pin).toEqual({ id: "pin-1", link: "https://example.com", title: "t", boardId: "b1" });
-      const [url] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url] = (fetch as unknown as Mock).mock.calls[0] as [string];
       expect(url).toBe("https://api.pinterest.com/v5/pins/pin-1");
     });
 
     it("throws a PinterestError with status 404 for a missing pin, detectable via isPinterestNotFound", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(404, { code: 8, message: "Pin not found" }),
       );
       let caught: unknown;
@@ -210,7 +210,7 @@ describe("pinterest client", () => {
     });
 
     it("does not classify a non-404 failure as not-found", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(401, { code: 1, message: "token expired" }),
       );
       let caught: unknown;
@@ -225,15 +225,15 @@ describe("pinterest client", () => {
 
   describe("deletePin", () => {
     it("resolves on a 204 with no body", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(emptyResponse(204));
+      (fetch as unknown as Mock).mockResolvedValue(emptyResponse(204));
       await expect(deletePin("pin-1")).resolves.toBeUndefined();
-      const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+      const [url, init] = (fetch as unknown as Mock).mock.calls[0] as [string, RequestInit];
       expect(url).toBe("https://api.pinterest.com/v5/pins/pin-1");
       expect(init.method).toBe("DELETE");
     });
 
     it("throws a PinterestError for a genuinely missing pin (idempotency is the transport's job)", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(404, { code: 8, message: "Pin not found" }),
       );
       await expect(deletePin("gone")).rejects.toBeInstanceOf(PinterestError);
@@ -242,7 +242,7 @@ describe("pinterest client", () => {
 
   describe("listBoards", () => {
     it("returns a single page's boards when there is no bookmark", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { items: [{ id: "b1", name: "Board One" }], bookmark: null }),
       );
       const boards = await listBoards();
@@ -251,7 +251,7 @@ describe("pinterest client", () => {
     });
 
     it("follows the bookmark cursor across pages and aggregates every board", async () => {
-      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const fetchMock = fetch as unknown as Mock;
       fetchMock
         .mockResolvedValueOnce(
           jsonResponse(200, { items: [{ id: "b1", name: "Board One" }], bookmark: "cursor-1" }),
@@ -273,14 +273,14 @@ describe("pinterest client", () => {
     });
 
     it("throws rather than returning [] when the lookup itself fails", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(500, { code: 99, message: "internal error" }),
       );
       await expect(listBoards()).rejects.toBeInstanceOf(PinterestError);
     });
 
     it("refuses a malformed entry rather than guessing which boards exist", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, {
           items: [{ id: "b1", name: "Good" }, { id: 123, name: "Bad id type" }, {}],
           bookmark: null,
@@ -292,7 +292,7 @@ describe("pinterest client", () => {
     });
 
     it("refuses a page whose items or bookmark are the wrong type", async () => {
-      const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+      const fetchMock = fetch as unknown as Mock;
       fetchMock.mockResolvedValueOnce(jsonResponse(200, { items: {} }));
       await expect(listBoards()).rejects.toThrow("at items: expected an array, got an object");
       fetchMock.mockResolvedValueOnce(jsonResponse(200, { items: [{ id: "b1", name: 3 }] }));
@@ -304,7 +304,7 @@ describe("pinterest client", () => {
 
   describe("getUserAccount", () => {
     it("returns the token account's id and username", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(200, { id: "acct-1", username: "examplebrand" }),
       );
       const account = await getUserAccount();
@@ -312,7 +312,7 @@ describe("pinterest client", () => {
     });
 
     it("rejects with a PinterestError on a vendor failure", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+      (fetch as unknown as Mock).mockResolvedValue(
         jsonResponse(401, { code: 1, message: "invalid token" }),
       );
       await expect(getUserAccount()).rejects.toBeInstanceOf(PinterestError);
@@ -339,12 +339,12 @@ describe("pinterest API base URL", () => {
 
   it("defaults to production when PINTEREST_API_BASE is unset", async () => {
     const mod = await import("../pinterest.js");
-    mod.setPinterestTokenResolver(async () => "tok");
+    mod.setPinterestTokenResolver(() => Promise.resolve("tok"));
     // The client parses with res.text() then JSON.parse, not res.json().
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      text: async () => JSON.stringify({ id: "u1", username: "examplebrand" }),
+      text: () => Promise.resolve(JSON.stringify({ id: "u1", username: "examplebrand" })),
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -357,12 +357,12 @@ describe("pinterest API base URL", () => {
   it("targets the sandbox when PINTEREST_API_BASE is set, trailing slash and all", async () => {
     process.env.PINTEREST_API_BASE = "https://api-sandbox.pinterest.com/v5/";
     const mod = await import("../pinterest.js");
-    mod.setPinterestTokenResolver(async () => "tok");
+    mod.setPinterestTokenResolver(() => Promise.resolve("tok"));
     // The client parses with res.text() then JSON.parse, not res.json().
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      text: async () => JSON.stringify({ id: "u1", username: "examplebrand" }),
+      text: () => Promise.resolve(JSON.stringify({ id: "u1", username: "examplebrand" })),
     });
     vi.stubGlobal("fetch", fetchMock);
 

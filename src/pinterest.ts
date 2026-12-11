@@ -90,15 +90,22 @@ const CREATE_PIN_TIMEOUT_MS = 120_000;
 const BOARDS_PAGE_SIZE = 100;
 
 export class PinterestError extends Error {
+  public status: number;
+  public body: string;
+  /** Raw `Retry-After`, verbatim. retry.ts owns the grammar; see RetryAfterCarrier. */
+  public retryAfter: string | null;
+
   constructor(
-    public status: number,
-    public body: string,
+    status: number,
+    body: string,
     method: string,
     path: string,
-    /** Raw `Retry-After`, verbatim. retry.ts owns the grammar; see RetryAfterCarrier. */
-    public retryAfter: string | null = null,
+    retryAfter: string | null = null,
   ) {
     super(`Pinterest ${method} ${path} -> ${status}: ${body.slice(0, 500)}`);
+    this.status = status;
+    this.body = body;
+    this.retryAfter = retryAfter;
   }
 }
 

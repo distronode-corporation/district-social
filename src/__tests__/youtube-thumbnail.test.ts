@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 /**
  * The custom thumbnail (thumbnails.set) and the synthetic-media disclosure
@@ -30,7 +30,7 @@ const UNVERIFIED_BODY = JSON.stringify({
   },
 });
 
-const fetchMock = (): ReturnType<typeof vi.fn> => fetch as unknown as ReturnType<typeof vi.fn>;
+const fetchMock = (): Mock => fetch as unknown as Mock;
 
 function video(overrides: Partial<MediaAsset> = {}): MediaAsset {
   return { path: "/c.mp4", type: "video", mimeType: "video/mp4", size: 4, url: "https://cdn.example.com/c.mp4", ...overrides };
@@ -51,22 +51,22 @@ function input(render: Partial<PlatformRender>, media: MediaAsset[]): DirectPubl
 
 /** Routes the stubbed fetch by URL: media bytes, the resumable session, the PUT, and thumbnails.set. */
 function routeFetch(thumb: () => Response): void {
-  fetchMock().mockImplementation(async (url: string, init?: RequestInit) => {
-    if (url.startsWith("https://cdn.example.com/")) return new Response(new Uint8Array([1, 2, 3]));
+  fetchMock().mockImplementation((url: string, init?: RequestInit) => {
+    if (url.startsWith("https://cdn.example.com/")) return Promise.resolve(new Response(new Uint8Array([1, 2, 3])));
     if (url.startsWith(`${UPLOAD_URL}?uploadType=resumable`)) {
-      return new Response(null, { status: 200, headers: { location: `${UPLOAD_URL}?upload_id=u1` } });
+      return Promise.resolve(new Response(null, { status: 200, headers: { location: `${UPLOAD_URL}?upload_id=u1` } }));
     }
     if (url === `${UPLOAD_URL}?upload_id=u1` && init?.method === "PUT") {
-      return new Response(JSON.stringify({ id: "vid-1", status: { privacyStatus: "public" } }), { status: 201 });
+      return Promise.resolve(new Response(JSON.stringify({ id: "vid-1", status: { privacyStatus: "public" } }), { status: 201 }));
     }
-    if (url.startsWith(THUMB_URL)) return thumb();
-    throw new Error(`unexpected fetch ${url}`);
+    if (url.startsWith(THUMB_URL)) return Promise.resolve(thumb());
+    return Promise.reject(new Error(`unexpected fetch ${url}`));
   });
 }
 
 function initBody(): { status: Record<string, unknown> } {
   const call = fetchMock().mock.calls.find(([u]) => String(u).includes("uploadType=resumable"));
-  return JSON.parse(call![1].body as string);
+  return JSON.parse((call![1] as RequestInit).body as string) as { status: Record<string, unknown> };
 }
 
 function thumbCalls(): unknown[][] {
@@ -75,7 +75,7 @@ function thumbCalls(): unknown[][] {
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
-  setYouTubeTokenResolver(async () => TOKEN);
+  setYouTubeTokenResolver(() => Promise.resolve(TOKEN));
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -84,7 +84,7 @@ describe("setThumbnail", () => {
     fetchMock().mockResolvedValue(new Response(JSON.stringify({ kind: "youtube#thumbnailSetResponse", items: [] })));
     const bytes = new Uint8Array([7, 8]);
     await setThumbnail("vid-1", bytes, "image/png");
-    const [url, init] = fetchMock().mock.calls[0];
+    const [url, init] = fetchMock().mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`${THUMB_URL}?videoId=vid-1`);
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({ Authorization: `Bearer ${TOKEN}`, "Content-Type": "image/png" });

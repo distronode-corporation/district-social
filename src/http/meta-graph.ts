@@ -132,14 +132,12 @@ export const TRANSIENT_CODES = [1, 2];
 export const NEEDS_REAUTH_CODES = [190, 102, 10, 200];
 
 export class MetaGraphError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code: number | null,
-    readonly subcode: number | null,
-    readonly type: string | null,
-    readonly traceId: string | null,
-    /**
+  readonly status: number;
+  readonly code: number | null;
+  readonly subcode: number | null;
+  readonly type: string | null;
+  readonly traceId: string | null;
+  /**
      * Raw `Retry-After`, verbatim. retry.ts owns the grammar; see
      * RetryAfterCarrier.
      *
@@ -149,9 +147,24 @@ export class MetaGraphError extends Error {
      * evidence the limit is soft: it just means the jittered backoff applies,
      * which is the same behaviour as for any other retryable failure.
      */
-    readonly retryAfter: string | null = null,
+  readonly retryAfter: string | null;
+
+  constructor(
+    message: string,
+    status: number,
+    code: number | null,
+    subcode: number | null,
+    type: string | null,
+    traceId: string | null,
+    retryAfter: string | null = null,
   ) {
     super(message);
+    this.status = status;
+    this.code = code;
+    this.subcode = subcode;
+    this.type = type;
+    this.traceId = traceId;
+    this.retryAfter = retryAfter;
     this.name = "MetaGraphError";
   }
 

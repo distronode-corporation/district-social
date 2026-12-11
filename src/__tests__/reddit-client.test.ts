@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { isUnknownOutcome } from "../retry.js";
 import { ResponseShapeError } from "../http/shape.js";
 import { setEngineDeployment } from "../settings.js";
@@ -20,6 +20,7 @@ import {
   getLinkFlair,
   getMe,
 } from "../reddit.js";
+import { rejectionOf } from "./helpers/rejection.js";
 
 /**
  * Reddit coverage at the vendor-client layer. This is FIRST-TIME ENABLEMENT
@@ -34,7 +35,7 @@ function jsonResponse(status: number, body: unknown): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => JSON.stringify(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
   } as unknown as Response;
 }
 
@@ -42,12 +43,12 @@ function textResponse(status: number, body: string): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
 function fetchMock() {
-  return fetch as unknown as ReturnType<typeof vi.fn>;
+  return fetch as unknown as Mock;
 }
 
 const TOKEN = "test-access-token";
@@ -55,7 +56,7 @@ const TOKEN = "test-access-token";
 describe("reddit client", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
-    setRedditTokenResolver(async () => TOKEN);
+    setRedditTokenResolver(() => Promise.resolve(TOKEN));
     setEngineDeployment({ redditUserAgent: FIXTURE_REDDIT_USER_AGENT });
     delete process.env.SOCIALMETA_REDDIT_USER_AGENT;
   });
@@ -72,14 +73,14 @@ describe("reddit client", () => {
     });
 
     it("throws when the resolver returns an empty token", async () => {
-      setRedditTokenResolver(async () => "");
+      setRedditTokenResolver(() => Promise.resolve(""));
       await expect(getMe()).rejects.toThrow(/empty token/);
     });
 
     it("sends the bearer token and a User-Agent header on every call", async () => {
       fetchMock().mockResolvedValue(jsonResponse(200, { id: "abc", name: "examplebrand" }));
       await getMe();
-      const [, init] = fetchMock().mock.calls[0];
+      const [, init] = fetchMock().mock.calls[0] as [string, RequestInit];
       const headers = init.headers as Record<string, string>;
       expect(headers.Authorization).toBe(`Bearer ${TOKEN}`);
       expect(headers["User-Agent"]).toBeTruthy();
@@ -89,7 +90,7 @@ describe("reddit client", () => {
       process.env.SOCIALMETA_REDDIT_USER_AGENT = "web:com.examplebrand.real:v2.0.0 (by /u/realaccount)";
       fetchMock().mockResolvedValue(jsonResponse(200, { id: "abc", name: "examplebrand" }));
       await getMe();
-      const [, init] = fetchMock().mock.calls[0];
+      const [, init] = fetchMock().mock.calls[0] as [string, RequestInit];
       const headers = init.headers as Record<string, string>;
       expect(headers["User-Agent"]).toBe("web:com.examplebrand.real:v2.0.0 (by /u/realaccount)");
     });
@@ -97,27 +98,27 @@ describe("reddit client", () => {
     it("adds raw_json=1 to a GET request's query string", async () => {
       fetchMock().mockResolvedValue(jsonResponse(200, { id: "abc", name: "examplebrand" }));
       await getMe();
-      const [url] = fetchMock().mock.calls[0];
+      const [url] = fetchMock().mock.calls[0] as [string];
       expect(String(url)).toContain("raw_json=1");
     });
 
     it("adds raw_json=1 to a POST request's form body", async () => {
       fetchMock().mockResolvedValue(jsonResponse(200, {}));
       await deleteThing("t3_x");
-      const [, init] = fetchMock().mock.calls[0];
-      expect(String(init.body)).toContain("raw_json=1");
+      const [, init] = fetchMock().mock.calls[0] as [string, RequestInit];
+      expect(String(init.body as string | URLSearchParams)).toContain("raw_json=1");
     });
 
     it("sends application/x-www-form-urlencoded for a POST, and no Content-Type for a GET", async () => {
       fetchMock().mockResolvedValue(jsonResponse(200, {}));
       await deleteThing("t3_x");
-      const postHeaders = fetchMock().mock.calls[0][1].headers as Record<string, string>;
+      const postHeaders = (fetchMock().mock.calls[0][1] as RequestInit).headers as Record<string, string>;
       expect(postHeaders["Content-Type"]).toBe("application/x-www-form-urlencoded");
 
       fetchMock().mockClear();
       fetchMock().mockResolvedValue(jsonResponse(200, { id: "a", name: "b" }));
       await getMe();
-      const getHeaders = fetchMock().mock.calls[0][1].headers as Record<string, string>;
+      const getHeaders = (fetchMock().mock.calls[0][1] as RequestInit).headers as Record<string, string>;
       expect(getHeaders["Content-Type"]).toBeUndefined();
     });
 
@@ -141,7 +142,7 @@ describe("reddit client", () => {
       const post = await submitPost({ subreddit: "test", title: "hello", kind: "self", text: "body copy" });
 
       expect(post).toEqual({ id: "1abcde", name: "t3_1abcde" });
-      const [, init] = fetchMock().mock.calls[0];
+      const [, init] = fetchMock().mock.calls[0] as [string, RequestInit];
       const form = new URLSearchParams(init.body as string);
       expect(form.get("api_type")).toBe("json");
       expect(form.get("sr")).toBe("test");
@@ -154,10 +155,10 @@ describe("reddit client", () => {
     it("sends the subreddit BARE, never with a /r/ prefix (that was a Postiz artifact, not Reddit's requirement)", async () => {
       fetchMock().mockResolvedValue(jsonResponse(200, { json: { errors: [], data: { id: "1", name: "t3_1" } } }));
       await submitPost({ subreddit: "SaaS", title: "t", kind: "self" });
-      const [, init] = fetchMock().mock.calls[0];
+      const [, init] = fetchMock().mock.calls[0] as [string, RequestInit];
       const form = new URLSearchParams(init.body as string);
       expect(form.get("sr")).toBe("SaaS");
-      expect(String(init.body)).not.toContain("%2Fr%2F");
+      expect(String(init.body as string | URLSearchParams)).not.toContain("%2Fr%2F");
     });
 
     it("submits a link post with url instead of text, and never sends a text field", async () => {
@@ -165,7 +166,7 @@ describe("reddit client", () => {
 
       await submitPost({ subreddit: "test", title: "hello", kind: "link", url: "https://example.com/blog" });
 
-      const [, init] = fetchMock().mock.calls[0];
+      const [, init] = fetchMock().mock.calls[0] as [string, RequestInit];
       const form = new URLSearchParams(init.body as string);
       expect(form.get("kind")).toBe("link");
       expect(form.get("url")).toBe("https://example.com/blog");
@@ -181,7 +182,7 @@ describe("reddit client", () => {
     it("⛔ an empty-body 2xx is status 0 (the post may be live), never a TypeError", async () => {
       fetchMock().mockResolvedValue(textResponse(200, ""));
 
-      const err = await submitPost({ subreddit: "test", title: "t", kind: "self" }).catch((e: unknown) => e);
+      const err = await rejectionOf(submitPost({ subreddit: "test", title: "t", kind: "self" }), ResponseShapeError);
 
       // The response reader refuses the missing body: a ResponseShapeError, which
       // retry.ts counts as an unknown outcome (see src/http/shape.ts).
@@ -197,7 +198,7 @@ describe("reddit client", () => {
     it("sends flair_id and flair_text when a flair is given", async () => {
       fetchMock().mockResolvedValue(jsonResponse(200, { json: { errors: [], data: { id: "1", name: "t3_1" } } }));
       await submitPost({ subreddit: "test", title: "t", kind: "self", flairId: "f1", flairText: "Discussion" });
-      const [, init] = fetchMock().mock.calls[0];
+      const [, init] = fetchMock().mock.calls[0] as [string, RequestInit];
       const form = new URLSearchParams(init.body as string);
       expect(form.get("flair_id")).toBe("f1");
       expect(form.get("flair_text")).toBe("Discussion");
@@ -218,7 +219,7 @@ describe("reddit client", () => {
           json: { errors: [["SUBREDDIT_NOEXIST", "that subreddit doesn't exist", "sr"]], data: {} },
         }),
       );
-      const err = await submitPost({ subreddit: "doesnotexist", title: "t", kind: "self" }).catch((e) => e);
+      const err = await rejectionOf(submitPost({ subreddit: "doesnotexist", title: "t", kind: "self" }), RedditApiError);
       expect(err).toBeInstanceOf(RedditApiError);
       expect(err).toBeInstanceOf(RedditError);
       expect(err.errors).toEqual([{ code: "SUBREDDIT_NOEXIST", message: "that subreddit doesn't exist", field: "sr" }]);
@@ -227,7 +228,7 @@ describe("reddit client", () => {
 
     it("throws a RedditError (not RedditApiError) for a 200 with no errors but no usable id either", async () => {
       fetchMock().mockResolvedValue(jsonResponse(200, { json: { errors: [], data: {} } }));
-      const err = await submitPost({ subreddit: "test", title: "t", kind: "self" }).catch((e) => e);
+      const err = await rejectionOf(submitPost({ subreddit: "test", title: "t", kind: "self" }), RedditError);
       expect(err).toBeInstanceOf(RedditError);
       expect(err).not.toBeInstanceOf(RedditApiError);
       expect(err.message).toMatch(/no usable post id/);
@@ -243,7 +244,7 @@ describe("reddit client", () => {
     it("posts the fullname to /api/del", async () => {
       fetchMock().mockResolvedValue(jsonResponse(200, {}));
       await deleteThing("t3_1abcde");
-      const [url, init] = fetchMock().mock.calls[0];
+      const [url, init] = fetchMock().mock.calls[0] as [string, RequestInit];
       expect(String(url)).toContain("/api/del");
       const form = new URLSearchParams(init.body as string);
       expect(form.get("id")).toBe("t3_1abcde");
@@ -279,11 +280,11 @@ describe("reddit client", () => {
     });
 
     it("chunks a large batch at 100 fullnames per call", async () => {
-      fetchMock().mockImplementation(async (url: string) => {
+      fetchMock().mockImplementation((url: string) => {
         const ids = new URL(url).searchParams.get("id")!.split(",");
-        return jsonResponse(200, {
+        return Promise.resolve(jsonResponse(200, {
           data: { children: ids.map((id) => ({ kind: "t3", data: { id, name: id } })) },
-        });
+        }));
       });
       const refs = Array.from({ length: 150 }, (_, i) => `t3_${i}`);
       const found = await getInfo(refs);

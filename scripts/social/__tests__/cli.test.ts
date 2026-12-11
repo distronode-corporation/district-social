@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { CliDeps } from "../cli.js";
+import { rejectingWith } from "../../../src/__tests__/helpers/rejection.js";
 
 const h = vi.hoisted(() => ({
   request: vi.fn(),
@@ -153,9 +154,9 @@ describe("wireSecrets", () => {
     const wireSecrets = vi.fn(() => {
       order.push("wire");
     });
-    h.request.mockImplementation(async () => {
+    h.request.mockImplementation(() => {
       order.push("request");
-      return { drafts: [] };
+      return Promise.resolve({ drafts: [] });
     });
     await runWith({ ...DEPS, wireSecrets }, "list");
     expect(order).toEqual(["wire", "request"]);
@@ -166,8 +167,8 @@ describe("new", () => {
   it("builds the body from the API's fields only, with flags, uploads and aliases resolved", async () => {
     const img = file("card.png", "png");
     const renders = file("renders.json", JSON.stringify({ li: { content: "LI", mediaIndices: [0] } }));
-    h.request.mockImplementation(async (_method: string, p: string) =>
-      p === "/media" ? { asset: { id: "a-up" } } : view({ approvals: [] }),
+    h.request.mockImplementation((_method: string, p: string) =>
+      Promise.resolve(p === "/media" ? { asset: { id: "a-up" } } : view({ approvals: [] })),
     );
     await run(
       "new",
@@ -227,9 +228,9 @@ describe("new", () => {
       }),
     );
     let n = 0;
-    h.request.mockImplementation(async (_m: string, p: string, body: FormData) => {
-      if (p === "/media") return { asset: { id: `up${n++}:${String(body.get("altText") ?? "-")}` } };
-      return view();
+    h.request.mockImplementation((_m: string, p: string, body: FormData) => {
+      if (p === "/media") return Promise.resolve({ asset: { id: `up${n++}:${(body.get("altText") as string | null) ?? "-"}` } });
+      return Promise.resolve(view());
     });
     await run("new", "--spec", spec, "--title", "flag title", "--json");
     expect(h.request).toHaveBeenLastCalledWith("POST", "/drafts", {
@@ -597,6 +598,13 @@ describe("main-module wrapper", () => {
     h.request.mockRejectedValue(new Error("HTTP 404: Draft not found"));
     await importAs(["node", "/repo/scripts/social/cli.ts", "show", "nope"]);
     expect(err).toHaveBeenCalledWith("error: HTTP 404: Draft not found");
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("prints a rejection that is not an Error by its value, and still exits 1", async () => {
+    h.request.mockImplementation(() => rejectingWith("socket closed"));
+    await importAs(["node", "/repo/scripts/social/cli.ts", "show", "nope"]);
+    expect(err).toHaveBeenCalledWith("error: socket closed");
     expect(exit).toHaveBeenCalledWith(1);
   });
 });

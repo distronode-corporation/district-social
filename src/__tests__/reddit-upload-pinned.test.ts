@@ -30,13 +30,13 @@ function response(status: number, body: unknown): Response {
     ok: status >= 200 && status < 300,
     status,
     headers: { get: () => null },
-    text: async () => (body === undefined ? "" : JSON.stringify(body)),
+    text: () => Promise.resolve(body === undefined ? "" : JSON.stringify(body)),
   } as unknown as Response;
 }
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn<FetchFn>());
-  setRedditTokenResolver(async () => "token");
+  setRedditTokenResolver(() => Promise.resolve("token"));
   setEngineDeployment({ redditUserAgent: FIXTURE_REDDIT_USER_AGENT });
 });
 
@@ -48,7 +48,7 @@ afterEach(() => {
 
 describe("uploadMediaAsset with a pinned dispatcher", () => {
   it("passes the guard's dispatcher and redirect policy through to the S3 POST", async () => {
-    const close = vi.fn(async () => undefined);
+    const close = vi.fn(() => Promise.resolve(undefined));
     const dispatcher = { pinned: true, close };
     h.prepare.mockResolvedValue({ dispatcher, redirect: "error" });
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn<FetchFn>>;
@@ -75,11 +75,13 @@ describe("uploadMediaAsset with a pinned dispatcher", () => {
     // arrived, so Agent.close() would wait on a body nobody consumes. The
     // body is cancelled first, then the close proceeds.
     const order: string[] = [];
-    const close = vi.fn(async () => {
+    const close = vi.fn(() => {
       order.push("close");
+      return Promise.resolve();
     });
-    const cancel = vi.fn(async () => {
+    const cancel = vi.fn(() => {
       order.push("cancel");
+      return Promise.resolve();
     });
     const dispatcher = { pinned: true, close };
     h.prepare.mockResolvedValue({ dispatcher, redirect: "error" });
@@ -105,9 +107,9 @@ describe("uploadMediaAsset with a pinned dispatcher", () => {
     // A cancel can reject (a body already disturbed by the transport). The
     // upload still succeeded, so the failure must not turn it into an error,
     // and the close must still run.
-    const close = vi.fn(async () => undefined);
-    const cancel = vi.fn(async () => {
-      throw new Error("body already consumed");
+    const close = vi.fn(() => Promise.resolve(undefined));
+    const cancel = vi.fn(() => {
+      return Promise.reject(new Error("body already consumed"));
     });
     const dispatcher = { pinned: true, close };
     h.prepare.mockResolvedValue({ dispatcher, redirect: "error" });

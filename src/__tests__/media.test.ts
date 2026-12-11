@@ -211,7 +211,7 @@ describe("media", () => {
     });
 
     it("uses the injected uploader when one is wired", async () => {
-      const uploader: MediaUploader = vi.fn(async () => ({
+      const uploader: MediaUploader = vi.fn(() => Promise.resolve({
         url: "https://cdn.example/injected.jpg",
       }));
       setMediaUploader(uploader);
@@ -237,7 +237,7 @@ describe("media", () => {
     });
 
     it("does not call the injected uploader when asset.url is already set", async () => {
-      const uploader: MediaUploader = vi.fn(async () => ({ url: "https://unused.example" }));
+      const uploader: MediaUploader = vi.fn(() => Promise.resolve({ url: "https://unused.example" }));
       setMediaUploader(uploader);
 
       const asset: MediaAsset = {
@@ -254,7 +254,7 @@ describe("media", () => {
     });
 
     it("setMediaUploader(null) clears the wired uploader, and ensureUploaded then refuses", async () => {
-      const uploader: MediaUploader = vi.fn(async () => ({ url: "https://cdn.example/x.jpg" }));
+      const uploader: MediaUploader = vi.fn(() => Promise.resolve({ url: "https://cdn.example/x.jpg" }));
       setMediaUploader(uploader);
       expect(hasMediaUploader()).toBe(true);
 
@@ -279,7 +279,7 @@ describe("media", () => {
     });
 
     it("reflects wiring state as setMediaUploader is toggled", () => {
-      const uploader: MediaUploader = async () => ({ url: "https://cdn.example/x.jpg" });
+      const uploader: MediaUploader = () => Promise.resolve({ url: "https://cdn.example/x.jpg" });
       setMediaUploader(uploader);
       expect(hasMediaUploader()).toBe(true);
       setMediaUploader(null);

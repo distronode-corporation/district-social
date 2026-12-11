@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * `sentContents()` against the transports it describes.
@@ -22,7 +22,7 @@ vi.mock("../x.js", async (importActual) => ({
 }));
 vi.mock("../bluesky.js", async (importActual) => ({
   ...(await importActual<typeof import("../bluesky.js")>()),
-  buildRichText: vi.fn(async (text: string) => ({ text, facets: undefined })),
+  buildRichText: vi.fn((text: string) => Promise.resolve({ text, facets: undefined })),
   createPost: vi.fn(),
   createReply: vi.fn(),
 }));
@@ -61,7 +61,7 @@ import { SPECS } from "../specs.js";
 import { ALL_PLATFORMS, threadReplies, type MediaAsset, type Platform, type PlatformRender } from "../types.js";
 import type { DirectPublishInput } from "../transport.js";
 
-const mocked = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
+const mocked = (fn: unknown) => fn as Mock;
 
 /** Every value a transport sent, in order, filled by the vendor mocks below. */
 let sent: string[];
@@ -103,22 +103,22 @@ function input(r: PlatformRender, media: MediaAsset[] = []): DirectPublishInput 
 beforeEach(() => {
   sent = [];
   seq = 0;
-  mocked(createTweet).mockReset().mockImplementation(async ({ text }: { text: string }) => {
+  mocked(createTweet).mockReset().mockImplementation(({ text }: { text: string }) => {
     sent.push(text);
-    return { id: `t${++seq}` };
+    return Promise.resolve({ id: `t${++seq}` });
   });
-  const bsky = async ({ text }: { text: string }) => {
+  const bsky = ({ text }: { text: string }) => {
     sent.push(text);
     seq += 1;
-    return { uri: `at://did:plc:x/app.bsky.feed.post/p${seq}`, cid: `c${seq}` };
+    return Promise.resolve({ uri: `at://did:plc:x/app.bsky.feed.post/p${seq}`, cid: `c${seq}` });
   };
   mocked(blueskyCreatePost).mockReset().mockImplementation(bsky);
   mocked(blueskyCreateReply).mockReset().mockImplementation(bsky);
-  mocked(createContainer).mockReset().mockImplementation(async ({ text }: { text: string }) => {
+  mocked(createContainer).mockReset().mockImplementation(({ text }: { text: string }) => {
     sent.push(text);
-    return { id: `container-${++seq}` };
+    return Promise.resolve({ id: `container-${++seq}` });
   });
-  mocked(publishContainer).mockReset().mockImplementation(async () => ({ id: `post-${++seq}` }));
+  mocked(publishContainer).mockReset().mockImplementation(() => Promise.resolve({ id: `post-${++seq}` }));
   mocked(metaCredentials).mockReset().mockResolvedValue({
     appSecret: "s",
     pageToken: "t",
@@ -128,19 +128,19 @@ beforeEach(() => {
   // Every Graph write carrying copy names it `message` (a post or a comment) or
   // `caption` (an Instagram container); reads and publish calls carry neither.
   mocked(graphRequest).mockReset().mockImplementation(
-    async (path: string, opts: { params?: Record<string, unknown> } = {}) => {
+    (path: string, opts: { params?: Record<string, unknown> } = {}) => {
       const text = opts.params?.message ?? opts.params?.caption;
       if (typeof text === "string") sent.push(text);
-      if (path.endsWith("/feed")) return { id: "page-1_1" };
-      if (path.endsWith("/media")) return { id: "container-1" };
-      if (path.endsWith("/media_publish")) return { id: "media-1" };
-      if (path.endsWith("/comments")) return { id: "comment-1" };
-      return { status_code: "FINISHED", permalink: "https://www.instagram.com/p/x/" };
+      if (path.endsWith("/feed")) return Promise.resolve({ id: "page-1_1" });
+      if (path.endsWith("/media")) return Promise.resolve({ id: "container-1" });
+      if (path.endsWith("/media_publish")) return Promise.resolve({ id: "media-1" });
+      if (path.endsWith("/comments")) return Promise.resolve({ id: "comment-1" });
+      return Promise.resolve({ status_code: "FINISHED", permalink: "https://www.instagram.com/p/x/" });
     },
   );
-  mocked(linkedinCreatePost).mockReset().mockImplementation(async ({ commentary }: { commentary: string }) => {
+  mocked(linkedinCreatePost).mockReset().mockImplementation(({ commentary }: { commentary: string }) => {
     sent.push(commentary);
-    return { ref: "urn:li:share:1" };
+    return Promise.resolve({ ref: "urn:li:share:1" });
   });
 });
 
@@ -202,15 +202,15 @@ describe("sentContents matches the Zernio X thread", () => {
 
   async function publishViaZernio(r: PlatformRender): Promise<string[]> {
     let created: unknown;
-    setZernioTokenResolver(async () => "sk_test");
+    setZernioTokenResolver(() => Promise.resolve("sk_test"));
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string, init: { method?: string; body?: string } = {}) => {
+      vi.fn((url: string, init: { method?: string; body?: string } = {}) => {
         const json = url.includes("/accounts")
           ? { accounts: [{ _id: "acc_x", platform: "twitter", username: "d", isActive: true }] }
           : ((created = JSON.parse(init.body!)),
             { post: { _id: "zp_1", platforms: [{ platform: "twitter", status: "published", platformPostId: "1" }] } });
-        return { ok: true, status: 200, text: async () => JSON.stringify(json) } as unknown as Response;
+        return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify(json)) } as unknown as Response);
       }),
     );
     await zernioAggregator.publishNow("twitter", input(r));

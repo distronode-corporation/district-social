@@ -45,7 +45,7 @@ function lastCall(): { url: URL; init: RequestInit } {
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
-  setTikTokCredentialsResolver(async () => CREDS);
+  setTikTokCredentialsResolver(() => Promise.resolve(CREDS));
 });
 
 afterEach(() => {
@@ -61,9 +61,9 @@ describe("credentials", () => {
   });
 
   it("asks the resolver on every request rather than caching a one-day token", async () => {
-    const resolver = vi.fn(async () => CREDS);
+    const resolver = vi.fn(() => Promise.resolve(CREDS));
     setTikTokCredentialsResolver(resolver);
-    fetchMock.mockImplementation(async () => ok({ status: "PROCESSING_DOWNLOAD" }));
+    fetchMock.mockImplementation(() => Promise.resolve(ok({ status: "PROCESSING_DOWNLOAD" })));
 
     await publishStatus("a");
     await publishStatus("b");

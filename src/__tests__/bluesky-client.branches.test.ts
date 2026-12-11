@@ -58,11 +58,18 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
   // temporal dead zone when this runs.
   class MockCredentialSession {
     session?: unknown;
+    public serviceUrl: URL;
+    public fetch: typeof globalThis.fetch;
+    public persistSession?: PersistHandler;
+
     constructor(
-      public serviceUrl: URL,
-      public fetch: typeof globalThis.fetch,
-      public persistSession?: PersistHandler,
+      serviceUrl: URL,
+      fetch: typeof globalThis.fetch,
+      persistSession?: PersistHandler,
     ) {
+      this.serviceUrl = serviceUrl;
+      this.fetch = fetch;
+      this.persistSession = persistSession;
       h.serviceUrls.push(serviceUrl.toString());
       h.fetchImpls.push(fetch);
       if (persistSession) h.persistHandlers.push(persistSession);
@@ -72,12 +79,12 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
     // failed login look like a live session and hide the fall-through logic
     // getAgent depends on.
     login = async (...a: unknown[]) => {
-      const r = await h.login(...a);
+      const r: unknown = await h.login(...a);
       this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
       return r;
     };
     resumeSession = async (...a: unknown[]) => {
-      const r = await h.resumeSession(...a);
+      const r: unknown = await h.resumeSession(...a);
       this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
       return r;
     };
@@ -87,7 +94,10 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
   }
 
   class MockAgent {
-    constructor(public sessionManager: unknown) {
+    public sessionManager: unknown;
+
+    constructor(sessionManager: unknown) {
+      this.sessionManager = sessionManager;
       h.onAgent?.();
     }
     get did() {
@@ -161,7 +171,7 @@ beforeEach(() => {
   h.getProfile.mockReset().mockResolvedValue(PROFILE);
   // Both setters drop the cached agent, so every test starts cold.
   setBlueskySessionStore(null);
-  setBlueskyCredentialsResolver(async () => CREDS);
+  setBlueskyCredentialsResolver(() => Promise.resolve(CREDS));
 });
 
 afterEach(() => {
@@ -479,7 +489,7 @@ describe("a resolver or store replaced while the session is opening", () => {
 
     const pending = getProfile("did:plc:x");
     await vi.waitFor(() => expect(h.login).toHaveBeenCalledTimes(1));
-    setBlueskyCredentialsResolver(async () => NEW_CREDS);
+    setBlueskyCredentialsResolver(() => Promise.resolve(NEW_CREDS));
     release();
     await pending;
     await getProfile("did:plc:x");
@@ -496,7 +506,7 @@ describe("a resolver or store replaced while the session is opening", () => {
 
     const pending = getProfile("did:plc:x");
     await vi.waitFor(() => expect(h.login).toHaveBeenCalledTimes(1));
-    setBlueskyCredentialsResolver(async () => NEW_CREDS);
+    setBlueskyCredentialsResolver(() => Promise.resolve(NEW_CREDS));
     release();
 
     await expect(pending).resolves.toBeDefined();
@@ -509,7 +519,7 @@ describe("a resolver or store replaced while the session is opening", () => {
     // before the completion handler hands the Agent to its callers.
     h.onAgent = () => {
       h.onAgent = undefined;
-      queueMicrotask(() => setBlueskyCredentialsResolver(async () => NEW_CREDS));
+      queueMicrotask(() => setBlueskyCredentialsResolver(() => Promise.resolve(NEW_CREDS)));
     };
 
     await getProfile("did:plc:x");
@@ -524,12 +534,12 @@ describe("a resolver or store replaced while the session is opening", () => {
 
   it("drops a save that was queued before the store was replaced", async () => {
     const oldSave = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save: oldSave });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save: oldSave });
     await openSession();
 
     // The callback queues the save; the replacement lands before it runs.
     h.persistHandlers[0]("update", ROW);
-    setBlueskySessionStore({ load: async () => null, save: async () => {} });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() });
     await flushMicrotasks();
 
     expect(oldSave).not.toHaveBeenCalled();
@@ -537,12 +547,12 @@ describe("a resolver or store replaced while the session is opening", () => {
 
   it("lets an obsolete session persist nothing, to the old store or the new one", async () => {
     const oldSave = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save: oldSave });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save: oldSave });
     await openSession();
     const persist = h.persistHandlers[0];
 
     const newSave = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save: newSave });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save: newSave });
     persist("update", ROW);
     await flushMicrotasks();
 
@@ -560,12 +570,12 @@ describe("a resolver or store replaced while the session is opening", () => {
         await gate;
         return row;
       })
-      .mockImplementation(async () => row);
+      .mockImplementation(() => Promise.resolve(row));
     setBlueskySessionStore({ load, save });
 
     const pending = getProfile("did:plc:x");
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
-    setBlueskyCredentialsResolver(async () => NEW_CREDS);
+    setBlueskyCredentialsResolver(() => Promise.resolve(NEW_CREDS));
     release();
     await pending;
 
@@ -582,12 +592,12 @@ describe("a resolver or store replaced while the session is opening", () => {
       throw new Error("ExpiredToken");
     });
     const oldSave = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => ({ ...ROW, identifierHash: CREDS_HASH }), save: oldSave });
+    setBlueskySessionStore({ load: () => Promise.resolve({ ...ROW, identifierHash: CREDS_HASH }), save: oldSave });
 
     const pending = getProfile("did:plc:x");
     await vi.waitFor(() => expect(h.resumeSession).toHaveBeenCalledTimes(1));
     const newSave = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save: newSave });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save: newSave });
     release();
     await pending;
 
@@ -666,7 +676,7 @@ describe("opening the session", () => {
    */
   it("blames the credential, not the code, when the resolver omits the identifier", async () => {
     setBlueskyCredentialsResolver(
-      async () => ({ password: "app-password" }) as unknown as { identifier: string; password: string },
+      () => Promise.resolve(({ password: "app-password" }) as unknown as { identifier: string; password: string }),
     );
 
     await expect(createPost({ text: "hello" })).rejects.toThrow(/empty identifier or password/);
@@ -677,7 +687,7 @@ describe("opening the session", () => {
   it("still logs in when the store cannot be cleared after a failed resume", async () => {
     h.resumeSession.mockRejectedValue(new Error("ExpiredToken"));
     setBlueskySessionStore({
-      load: async () => ({
+      load: () => Promise.resolve({
         accessJwt: "a",
         refreshJwt: "r",
         handle: "example.com",
@@ -685,8 +695,8 @@ describe("opening the session", () => {
         active: true,
         identifierHash: CREDS_HASH,
       }),
-      save: async () => {
-        throw new Error("database down");
+      save: () => {
+        return Promise.reject(new Error("database down"));
       },
     });
 
@@ -714,7 +724,7 @@ describe("persisting the session", () => {
 
   it("saves the session on create and again on every token rotation", async () => {
     const save = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save });
     await openSession();
     const persist = h.persistHandlers[0];
 
@@ -736,7 +746,7 @@ describe("persisting the session", () => {
    */
   it("clears the stored session when the vendor reports it expired", async () => {
     const save = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save });
     await openSession();
 
     h.persistHandlers[0]("expired", SESSION_DATA);
@@ -747,7 +757,7 @@ describe("persisting the session", () => {
 
   it("clears the stored session when a login fails", async () => {
     const save = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save });
     await openSession();
 
     h.persistHandlers[0]("create-failed", undefined);
@@ -765,7 +775,7 @@ describe("persisting the session", () => {
    */
   it("leaves the stored session alone on a network error", async () => {
     const save = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save });
     await openSession();
 
     h.persistHandlers[0]("network-error", SESSION_DATA);
@@ -807,7 +817,7 @@ describe("persisting the session", () => {
   it("does not drop the current agent when an older session expires", async () => {
     await openSession();
     const old = h.persistHandlers[0]!;
-    setBlueskyCredentialsResolver(async () => CREDS);
+    setBlueskyCredentialsResolver(() => Promise.resolve(CREDS));
     await openSession();
 
     old("expired", undefined);
@@ -823,7 +833,7 @@ describe("persisting the session", () => {
    */
   it("stores an explicit null when a create event arrives with no session data", async () => {
     const save = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save });
     await openSession();
 
     h.persistHandlers[0]("create", undefined);
@@ -835,7 +845,7 @@ describe("persisting the session", () => {
   /** A deployment that wires no store at all must still work, just without persistence. */
   it("does nothing at all when no session store is wired", async () => {
     const save = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => null, save });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save });
     await openSession();
     const persist = h.persistHandlers[0];
 
@@ -855,9 +865,9 @@ describe("persisting the session", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       setBlueskySessionStore({
-        load: async () => null,
-        save: async () => {
-          throw new Error("session store unavailable");
+        load: () => Promise.resolve(null),
+        save: () => {
+          return Promise.reject(new Error("session store unavailable"));
         },
       });
       await openSession();
@@ -890,7 +900,7 @@ describe("persisting the session", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       setBlueskySessionStore({
-        load: async () => null,
+        load: () => Promise.resolve(null),
         save: (() => {
           throw new Error("sync store failure");
         }) as unknown as BlueskySessionStore["save"],
@@ -922,7 +932,7 @@ describe("persisting the session", () => {
   ])("keeps the stored session, and does not log in, when the refresh fails on %s", async (_label, failure) => {
     h.resumeSession.mockRejectedValue(failure);
     const save = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => SESSION_DATA, save });
+    setBlueskySessionStore({ load: () => Promise.resolve(SESSION_DATA), save });
 
     const err = await getProfile("did:plc:test").then(
       () => null,
@@ -949,7 +959,7 @@ describe("persisting the session", () => {
     ["a timeout", new XRPCError(1, "Unknown", "The operation was aborted due to timeout")],
   ])("throws a refresh failure on %s as a status-less Error, not an unknown outcome", async (_label, failure) => {
     h.resumeSession.mockRejectedValue(failure);
-    setBlueskySessionStore({ load: async () => SESSION_DATA, save: vi.fn(async () => {}) });
+    setBlueskySessionStore({ load: () => Promise.resolve(SESSION_DATA), save: vi.fn(() => Promise.resolve()) });
 
     const err = await getProfile("did:plc:test").then(
       () => null,
@@ -969,7 +979,7 @@ describe("persisting the session", () => {
   ])("drops the stored session and logs in when the refresh fails on %s", async (_label, failure) => {
     h.resumeSession.mockRejectedValue(failure);
     const save = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => SESSION_DATA, save });
+    setBlueskySessionStore({ load: () => Promise.resolve(SESSION_DATA), save });
 
     await expect(getProfile("did:plc:test")).resolves.toBeDefined();
 
@@ -989,7 +999,7 @@ describe("persisting the session", () => {
     // REJECTS, this one THROWS. Only the second reaches the ordering bug.
     h.resumeSession.mockRejectedValue(new Error("ExpiredToken"));
     setBlueskySessionStore({
-      load: async () => SESSION_DATA,
+      load: () => Promise.resolve(SESSION_DATA),
       save: (() => {
         throw new Error("sync store failure");
       }) as unknown as BlueskySessionStore["save"],
@@ -1214,7 +1224,7 @@ describe("createPost embeds", () => {
 
     // ⚠️ `embed: undefined`, not `{ images: [] }`. An empty images array is a
     // lexicon validation error, so an empty-media render would fail to post.
-    expect(h.post.mock.calls[0][0].embed).toBeUndefined();
+    expect((h.post.mock.calls[0][0] as { embed?: unknown }).embed).toBeUndefined();
   });
 
   it("returns the vendor's StrongRef verbatim so a reply can reference it", async () => {
@@ -1260,7 +1270,7 @@ describe("session ownership", () => {
 
   it("resumes a stored session whose hash matches, with no createSession", async () => {
     const save = vi.fn(async () => {});
-    setBlueskySessionStore({ load: async () => ({ ...ATP, identifierHash: CREDS_HASH }), save });
+    setBlueskySessionStore({ load: () => Promise.resolve({ ...ATP, identifierHash: CREDS_HASH }), save });
     await openSession();
     expect(h.resumeSession).toHaveBeenCalledWith(ATP);
     expect(h.login).not.toHaveBeenCalled();
@@ -1274,7 +1284,7 @@ describe("session ownership", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const save = vi.fn(async () => {});
-      setBlueskySessionStore({ load: async () => ({ ...ATP, identifierHash }), save });
+      setBlueskySessionStore({ load: () => Promise.resolve({ ...ATP, identifierHash }), save });
       await openSession();
       expect(h.resumeSession).not.toHaveBeenCalled();
       expect(save).toHaveBeenCalledWith(null);
@@ -1296,7 +1306,7 @@ describe("session ownership", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       setBlueskySessionStore({
-        load: async () => ATP,
+        load: () => Promise.resolve(ATP),
         save: (() => {
           throw new Error("sync store failure");
         }) as unknown as BlueskySessionStore["save"],

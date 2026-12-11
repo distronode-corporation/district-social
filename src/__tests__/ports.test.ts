@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("../claude.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../claude.js")>()),
-  genJson: vi.fn(async () => ({ ok: true })),
+  genJson: vi.fn(() => Promise.resolve({ ok: true })),
 }));
 
 import { genJson } from "../claude.js";

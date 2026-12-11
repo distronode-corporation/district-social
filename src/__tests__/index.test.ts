@@ -4,6 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import * as engine from "../index.js";
+import { objectContaining, anyOf } from "./helpers/matchers.js";
 
 describe("Social HQ engine barrel (index.ts)", () => {
   it("re-exports types.ts values", () => {
@@ -45,7 +46,7 @@ describe("Social HQ engine barrel (index.ts)", () => {
     expect(typeof engine.timezone).toBe("function");
     expect(typeof engine.defaults).toBe("function");
     expect(engine.vertexVideoConfig()).toEqual(
-      expect.objectContaining({ project: expect.any(String) }),
+      objectContaining({ project: anyOf(String) }),
     );
   });
 

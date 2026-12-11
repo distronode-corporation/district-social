@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance, type Mock } from "vitest";
 
 /**
  * The production half of the Reddit image upload's asset fetch. Under
@@ -34,8 +34,8 @@ import type { DirectPublishInput, PublishDestination } from "../transport.js";
 type FetchFn = (input: string, init?: RequestInit & { dispatcher?: unknown }) => Promise<Response>;
 
 const ASSET_URL = "https://cdn.example.com/card.png";
-const submitPostMock = submitPost as unknown as ReturnType<typeof vi.fn>;
-const uploadMock = uploadMediaAsset as unknown as ReturnType<typeof vi.fn>;
+const submitPostMock = submitPost as unknown as Mock;
+const uploadMock = uploadMediaAsset as unknown as Mock;
 
 function input(): DirectPublishInput {
   const media = [{ path: "/tmp/card.png", type: "image", mimeType: "image/png", size: 3, url: ASSET_URL } as MediaAsset];
@@ -46,7 +46,7 @@ function input(): DirectPublishInput {
   } as DirectPublishInput;
 }
 
-function dispatcher(): { close: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> } {
+function dispatcher(): { close: Mock; destroy: Mock } {
   return { close: vi.fn(async () => {}), destroy: vi.fn(async () => {}) };
 }
 
@@ -114,9 +114,9 @@ describe("reddit image upload: the asset fetch with a pinned dispatcher", () => 
   it("does not follow a redirect toward a private address, and keeps the self post", async () => {
     const pinned = dispatcher();
     h.prepare.mockResolvedValue({ dispatcher: pinned, redirect: "error" });
-    fetchMock().mockImplementation(async (_url, init) => {
-      if (init?.redirect === "error") throw new TypeError("unexpected redirect");
-      return new Response(null, { status: 302, headers: { location: "https://169.254.169.254/latest/meta-data/" } });
+    fetchMock().mockImplementation((_url, init) => {
+      if (init?.redirect === "error") return Promise.reject(new TypeError("unexpected redirect"));
+      return Promise.resolve(new Response(null, { status: 302, headers: { location: "https://169.254.169.254/latest/meta-data/" } }));
     });
 
     await redditTransport.publishNow(input());

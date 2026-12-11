@@ -25,10 +25,15 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
 
   class MockCredentialSession {
     did?: string;
+    public serviceUrl: URL;
+    public fetch?: unknown;
+
     constructor(
-      public serviceUrl: URL,
-      public fetch?: unknown,
+      serviceUrl: URL,
+      fetch?: unknown,
     ) {
+      this.serviceUrl = serviceUrl;
+      this.fetch = fetch;
       constructedServiceUrls.push(serviceUrl.toString());
     }
     login = (...a: unknown[]) => {
@@ -36,10 +41,11 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
       // hasSession true, which is how getAgent decides whether it still needs
       // to log in after attempting a resume.
       this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
-      return mockLogin(...a);
+      const result: unknown = mockLogin(...a);
+      return result;
     };
     resumeSession = (...a: unknown[]) => {
-      const r = mockResumeSession(...a);
+      const r: unknown = mockResumeSession(...a);
       return Promise.resolve(r).then((v) => {
         this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
         return v;
@@ -53,7 +59,11 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
 
   class MockAgent {
     did = "did:plc:testaccount000";
-    constructor(public sessionManager: MockCredentialSession) {}
+    public sessionManager: MockCredentialSession;
+
+    constructor(sessionManager: MockCredentialSession) {
+      this.sessionManager = sessionManager;
+    }
     post = mockPost;
     getPosts = mockGetPosts;
     deletePost = mockDeletePost;
@@ -96,7 +106,7 @@ describe("bluesky client", () => {
     mockGetProfile.mockReset();
     constructedServiceUrls.length = 0;
     // Clears the cached session too, so each test opens a fresh one.
-    setBlueskyCredentialsResolver(async () => CREDS);
+    setBlueskyCredentialsResolver(() => Promise.resolve(CREDS));
   });
 
   afterEach(() => {
@@ -110,7 +120,7 @@ describe("bluesky client", () => {
     });
 
     it("throws when the resolver returns an empty identifier or password", async () => {
-      setBlueskyCredentialsResolver(async () => ({ identifier: "", password: "" }));
+      setBlueskyCredentialsResolver(() => Promise.resolve({ identifier: "", password: "" }));
       await expect(getProfile("did:plc:someone")).rejects.toThrow(/empty identifier or password/);
       expect(mockLogin).not.toHaveBeenCalled();
     });
@@ -134,7 +144,7 @@ describe("bluesky client", () => {
       mockGetProfile.mockResolvedValue({ did: "did:plc:x", handle: "x.bsky.social" });
       await getProfile("did:plc:x");
       expect(mockLogin).toHaveBeenCalledTimes(1);
-      setBlueskyCredentialsResolver(async () => CREDS); // rotation: clears the cached session
+      setBlueskyCredentialsResolver(() => Promise.resolve(CREDS)); // rotation: clears the cached session
       await getProfile("did:plc:x");
       expect(mockLogin).toHaveBeenCalledTimes(2);
     });
@@ -166,7 +176,7 @@ describe("bluesky client", () => {
         text: "hello",
         images: [{ blob, alt: "a photo of the product" }],
       });
-      const record = mockPost.mock.calls[0][0];
+      const record = mockPost.mock.calls[0][0] as { embed?: unknown; reply?: unknown };
       expect(record.embed).toEqual({
         $type: "app.bsky.embed.images",
         images: [{ image: blob, alt: "a photo of the product" }],
@@ -178,7 +188,7 @@ describe("bluesky client", () => {
       const thumb = { ref: "thumb-ref" } as unknown as BlobRef;
       const external = { uri: "https://news.example.com/a", title: "T", description: "D", thumb };
       await createPost({ text: "hello https://news.example.com/a", external });
-      expect(mockPost.mock.calls[0][0].embed).toEqual({ $type: "app.bsky.embed.external", external });
+      expect((mockPost.mock.calls[0][0] as { embed?: unknown }).embed).toEqual({ $type: "app.bsky.embed.external", external });
     });
 
     it("keeps the images, not the card, when a post somehow carries both (one embed per record)", async () => {
@@ -189,7 +199,7 @@ describe("bluesky client", () => {
         images: [{ blob, alt: "alt" }],
         external: { uri: "https://news.example.com/a", title: "T", description: "D" },
       });
-      expect(mockPost.mock.calls[0][0].embed.$type).toBe("app.bsky.embed.images");
+      expect((mockPost.mock.calls[0][0] as { embed: { $type: string } }).embed.$type).toBe("app.bsky.embed.images");
     });
 
     it("builds a reply with independent root and parent StrongRefs", async () => {
@@ -197,7 +207,7 @@ describe("bluesky client", () => {
       const root = { uri: "at://did:plc:x/app.bsky.feed.post/root", cid: "cid-root" };
       const parent = { uri: "at://did:plc:x/app.bsky.feed.post/mid", cid: "cid-mid" };
       await createReply({ text: "follow-up", root, parent });
-      const record = mockPost.mock.calls[0][0];
+      const record = mockPost.mock.calls[0][0] as { embed?: unknown; reply?: unknown };
       expect(record.reply).toEqual({ root, parent });
     });
 
@@ -322,7 +332,7 @@ describe("bluesky login normalises the identifier", () => {
   afterEach(() => setBlueskyCredentialsResolver(null));
 
   it("logs in with the @ stripped when the resolver hands back a raw handle", async () => {
-    setBlueskyCredentialsResolver(async () => ({
+    setBlueskyCredentialsResolver(() => Promise.resolve({
       identifier: "@example.com",
       password: "app-password",
     }));
@@ -341,7 +351,7 @@ describe("bluesky login normalises the identifier", () => {
    * which points at the account.
    */
   it("still rejects an identifier that normalises to empty", async () => {
-    setBlueskyCredentialsResolver(async () => ({ identifier: "@", password: "app-password" }));
+    setBlueskyCredentialsResolver(() => Promise.resolve({ identifier: "@", password: "app-password" }));
 
     await expect(createPost({ text: "hello" })).rejects.toThrow(/empty identifier or password/);
     expect(mockLogin).not.toHaveBeenCalled();
@@ -374,7 +384,7 @@ describe("bluesky session persistence", () => {
     mockLogin.mockReset().mockResolvedValue(undefined);
     mockResumeSession.mockReset().mockResolvedValue(undefined);
     mockGetProfile.mockReset().mockResolvedValue({ did: "did:plc:test", handle: "example.com" });
-    setBlueskyCredentialsResolver(async () => CREDS);
+    setBlueskyCredentialsResolver(() => Promise.resolve(CREDS));
   });
 
   afterEach(() => {
@@ -383,7 +393,7 @@ describe("bluesky session persistence", () => {
   });
 
   it("resumes a stored session INSTEAD of logging in", async () => {
-    setBlueskySessionStore({ load: async () => SESSION, save: async () => {} });
+    setBlueskySessionStore({ load: () => Promise.resolve(SESSION), save: () => Promise.resolve() });
 
     await getProfile("did:plc:test");
 
@@ -394,7 +404,7 @@ describe("bluesky session persistence", () => {
   });
 
   it("logs in when there is no stored session", async () => {
-    setBlueskySessionStore({ load: async () => null, save: async () => {} });
+    setBlueskySessionStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() });
 
     await getProfile("did:plc:test");
 
@@ -411,9 +421,10 @@ describe("bluesky session persistence", () => {
     const saved: unknown[] = [];
     mockResumeSession.mockRejectedValue(new Error("ExpiredToken"));
     setBlueskySessionStore({
-      load: async () => SESSION,
-      save: async (s) => {
+      load: () => Promise.resolve(SESSION),
+      save: (s) => {
         saved.push(s);
+        return Promise.resolve();
       },
     });
 
@@ -426,8 +437,8 @@ describe("bluesky session persistence", () => {
   /** A storage outage must not take publishing down with it. */
   it("still logs in when the store throws on read", async () => {
     setBlueskySessionStore({
-      load: async () => {
-        throw new Error("database down");
+      load: () => {
+        return Promise.reject(new Error("database down"));
       },
       save: async () => {},
     });

@@ -17,6 +17,7 @@ import {
   type Platform,
   type TransportChannelRules,
 } from "../index.js";
+import { rejectingWith } from "./helpers/rejection.js";
 
 /**
  * Publish-time, per-platform image fitting.
@@ -52,10 +53,10 @@ function transport(
   return {
     platform,
     channelRules: () => rules(channelRuleOverrides),
-    connectStatus: async () => ({ connected: true, accountId: "a", displayName: "d" }),
-    publishNow: async () => ({ ref: "x" }),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: "a", displayName: "d" }),
+    publishNow: () => Promise.resolve({ ref: "x" }),
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r) => `https://example.test/${r}`,
   };
 }
@@ -89,7 +90,7 @@ describe("fitForTransport", () => {
   });
 
   it("fits an oversized image to THIS platform's ceiling", async () => {
-    const fitter = vi.fn(async (req: MediaFitRequest) => ({ ...req.asset, size: 900_000 }));
+    const fitter = vi.fn((req: MediaFitRequest) => Promise.resolve({ ...req.asset, size: 900_000 }));
     setMediaFitter(fitter);
 
     await fitForTransport([asset({ size: 5 * MB })], rules({ maxImageBytes: 1 * MB }));
@@ -103,7 +104,7 @@ describe("fitForTransport", () => {
    * Instagram takes JPEG and nothing else.
    */
   it("converts a compliant-size PNG when the platform only accepts JPEG", async () => {
-    const fitter = vi.fn(async (req: MediaFitRequest) => ({ ...req.asset, mimeType: "image/jpeg" }));
+    const fitter = vi.fn((req: MediaFitRequest) => Promise.resolve({ ...req.asset, mimeType: "image/jpeg" }));
     setMediaFitter(fitter);
 
     await fitForTransport(
@@ -146,8 +147,8 @@ describe("fitForTransport", () => {
    */
   it("sends the ORIGINAL asset when the fitter throws, rather than failing the publish", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    setMediaFitter(async () => {
-      throw new Error("sharp: unsupported image format");
+    setMediaFitter(() => {
+      return Promise.reject(new Error("sharp: unsupported image format"));
     });
 
     const media = [asset({ size: 5 * MB })];
@@ -200,7 +201,7 @@ describe("the image-too-large gate", () => {
   }
 
   it("still FAILS hard when no transport is registered (the aggregator path resizes nothing)", () => {
-    setMediaFitter(async (req) => req.asset);
+    setMediaFitter((req) => Promise.resolve(req.asset));
     const issues = imageIssues(draftWith(5 * MB));
     expect(issues).toHaveLength(1);
     expect(issues[0].severity).toBe("fail");
@@ -229,7 +230,7 @@ describe("the image-too-large gate", () => {
    */
   it("still FAILS hard when a transport is registered but the platform is NOT publishing direct", () => {
     registerTransport(transport("bluesky", { maxImageBytes: 2_000_000 }));
-    setMediaFitter(async (req) => req.asset);
+    setMediaFitter((req) => Promise.resolve(req.asset));
 
     // Registered and a fitter wired, but the platform is routed NOWHERE, so it
     // has no entry in the map at all.
@@ -243,7 +244,7 @@ describe("the image-too-large gate", () => {
     // A QA gate that guesses permissively is worse than one that is too strict,
     // so the omitted-argument path must be the conservative one.
     registerTransport(transport("bluesky"));
-    setMediaFitter(async (req) => req.asset);
+    setMediaFitter((req) => Promise.resolve(req.asset));
     expect(imageIssues(draftWith(5 * MB))[0].severity).toBe("fail");
   });
 
@@ -263,7 +264,7 @@ describe("the image-too-large gate", () => {
   it("still FAILS hard when the transport declares no maxImageBytes for the fitter to work to", () => {
     const t = transport("bluesky"); // no maxImageBytes declared
     registerTransport(t);
-    setMediaFitter(async (req) => req.asset);
+    setMediaFitter((req) => Promise.resolve(req.asset));
 
     const issues = imageIssues(draftWith(5 * MB), routed(t));
 
@@ -316,7 +317,7 @@ describe("the image-too-large gate", () => {
     // was written to prevent.
     const t = transport("bluesky", { maxImageBytes: 2_000_000 });
     registerTransport(t);
-    setMediaFitter(async (req) => req.asset);
+    setMediaFitter((req) => Promise.resolve(req.asset));
 
     const issues = imageIssues(draftWith(5 * MB), routed(t));
     expect(issues).toHaveLength(1);
@@ -327,7 +328,7 @@ describe("the image-too-large gate", () => {
   it("says nothing at all about an image that already fits", () => {
     const t = transport("bluesky");
     registerTransport(t);
-    setMediaFitter(async (req) => req.asset);
+    setMediaFitter((req) => Promise.resolve(req.asset));
     expect(imageIssues(draftWith(500_000), routed(t))).toHaveLength(0);
   });
 
@@ -341,7 +342,7 @@ describe("the image-too-large gate", () => {
     // Our own transport is generous; the aggregator that will actually publish
     // is not. The strict number has to win.
     registerTransport(transport("bluesky", { maxImageBytes: 8_000_000 }));
-    setMediaFitter(async (req) => req.asset);
+    setMediaFitter((req) => Promise.resolve(req.asset));
 
     const viaAggregator = new Map<Platform, TransportChannelRules>([
       ["bluesky", rules({ maxImageBytes: 1_000_000 })],
@@ -357,9 +358,9 @@ describe("the image-too-large gate", () => {
 describe("fitForTransport: rules that declare only one constraint", () => {
   it("sends only the format constraint when the platform declares no byte ceiling", async () => {
     let seen: MediaFitRequest | undefined;
-    setMediaFitter(async (req) => {
+    setMediaFitter((req) => {
       seen = structuredClone(req);
-      return { ...req.asset, mimeType: "image/jpeg" };
+      return Promise.resolve({ ...req.asset, mimeType: "image/jpeg" });
     });
 
     await fitForTransport([asset({ mimeType: "image/png" })], rules({ imageFormats: ["image/jpeg"] }));
@@ -369,9 +370,9 @@ describe("fitForTransport: rules that declare only one constraint", () => {
 
   it("sends only the byte ceiling when the platform declares no formats", async () => {
     let seen: MediaFitRequest | undefined;
-    setMediaFitter(async (req) => {
+    setMediaFitter((req) => {
       seen = structuredClone(req);
-      return req.asset;
+      return Promise.resolve(req.asset);
     });
 
     await fitForTransport([asset({ size: 5 * MB })], rules({ maxImageBytes: 1 * MB }));
@@ -381,8 +382,8 @@ describe("fitForTransport: rules that declare only one constraint", () => {
 
   it("keeps the original and logs the stringified reason when the fitter rejects with a non-Error", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    setMediaFitter(async () => {
-      throw "sharp not installed";
+    setMediaFitter(() => {
+      return rejectingWith("sharp not installed");
     });
     const media = [asset({ size: 5 * MB })];
 

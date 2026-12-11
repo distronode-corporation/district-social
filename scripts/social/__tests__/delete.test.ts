@@ -7,14 +7,14 @@
  * path-encoded URL, printed plainly or as JSON; a refusal surfaces as the
  * client's ApiError, carrying the API's own sentence. The client is stubbed.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type MockInstance } from "vitest";
 import { Command } from "commander";
 import { ApiError } from "../api.js";
 import { registerDelete } from "../delete.js";
 
 const OUT = { deleted: true, draftId: "d1", title: "Launch", mediaCount: 2, assetIds: ["a1", "a2"], linksDeleted: 1 };
 const request = vi.fn();
-let log: ReturnType<typeof vi.spyOn>;
+let log: MockInstance<(...data: unknown[]) => void>;
 
 function program() {
   const p = new Command().exitOverride();

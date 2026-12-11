@@ -98,7 +98,7 @@ describe.runIf(RUN)("zernio live X publish proof", () => {
   let env: Record<(typeof REQUIRED)[number], string>;
   beforeAll(() => {
     env = requireEnv(REQUIRED);
-    setZernioTokenResolver(async () => env.ZERNIO_API_KEY);
+    setZernioTokenResolver(() => Promise.resolve(env.ZERNIO_API_KEY));
   });
 
   beforeEach(() => {

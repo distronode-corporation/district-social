@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * The regression suite for an aggregator that starts answering 401 to
@@ -25,9 +25,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
  */
 
 vi.mock("../media.js", () => ({
-  ensureUploaded: vi.fn(async (asset: { path: string; url?: string }) => {
+  ensureUploaded: vi.fn((asset: { path: string; url?: string }) => {
     asset.url ??= `https://cdn.example.test/${asset.path.split("/").pop()}`;
-    return asset;
+    return Promise.resolve(asset);
   }),
 }));
 
@@ -43,29 +43,29 @@ import { registerAggregator, registerTransport, resetTransports } from "../trans
 import type { Aggregator, DirectTransport } from "../transport.js";
 import type { Draft, MediaAsset } from "../types.js";
 
-const ensureUploadedMock = ensureUploaded as unknown as ReturnType<typeof vi.fn>;
+const ensureUploadedMock = ensureUploaded as unknown as Mock;
 
-const publishNow = vi.fn(async () => ({ ref: "at://post/1" }));
+const publishNow = vi.fn(() => Promise.resolve({ ref: "at://post/1" }));
 
 function blueskyTransport(): DirectTransport {
   return {
     platform: "bluesky",
     channelRules: () => ({ maxLength: 300, countMode: "grapheme" }),
-    connectStatus: async () => ({ connected: true, accountId: "did:plc:x", displayName: "examplebrand" }),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: "did:plc:x", displayName: "examplebrand" }),
     publishNow,
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r: string) => `https://bsky.app/${r}`,
   };
 }
 
 /** An aggregator whose account is gone: every call it makes answers 401. */
-const aggregatorPublishNow = vi.fn(async (): Promise<{ ref: string }> => {
-  throw new Error("zernio 401: unauthorized");
+const aggregatorPublishNow = vi.fn((): Promise<{ ref: string }> => {
+  return Promise.reject(new Error("zernio 401: unauthorized"));
 });
 function deadAggregator(): Aggregator {
-  const unauthorized = async (): Promise<never> => {
-    throw new Error("zernio 401: unauthorized");
+  const unauthorized = (): Promise<never> => {
+    return Promise.reject(new Error("zernio 401: unauthorized"));
   };
   return {
     id: "zernio",
@@ -169,7 +169,7 @@ describe("routing", () => {
     it("⛔ still sends the direct platform when the aggregator reports connected and then 401s the publish", async () => {
       registerAggregator({
         ...deadAggregator(),
-        connectStatus: async () => ({ connected: true, accountId: "acc_zernio", displayName: "zernio" }),
+        connectStatus: () => Promise.resolve({ connected: true, accountId: "acc_zernio", displayName: "zernio" }),
       });
       invalidateConnectedAccounts();
       const d = mixedDraft();
@@ -200,7 +200,7 @@ describe("PublishNotSentError", () => {
     // the first vendor call, and it depends on a host that can be down on its
     // own.
     ensureUploadedMock.mockRejectedValueOnce(new Error("asset upload failed"));
-    const err = await publishDraft(blueskyDraft(), { now: true }).catch((e) => e);
+    const err = await publishDraft(blueskyDraft(), { now: true }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PublishNotSentError);
     expect((err as PublishNotSentError).cause).toBeInstanceOf(Error);
     expect(publishNow).not.toHaveBeenCalled();
@@ -211,7 +211,7 @@ describe("PublishNotSentError", () => {
     // message used to come from rendered this case as "[object Object]".
     const cause = { message: "asset bucket unreachable", code: "ECONNRESET" };
     ensureUploadedMock.mockRejectedValueOnce(cause);
-    const err = await publishDraft(blueskyDraft(), { now: true }).catch((e) => e);
+    const err = await publishDraft(blueskyDraft(), { now: true }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PublishNotSentError);
     expect((err as PublishNotSentError).message).toBe("asset bucket unreachable");
     expect((err as PublishNotSentError).cause).toBe(cause);
@@ -231,7 +231,7 @@ describe("PublishNotSentError", () => {
     // Preflight refusals carry an operator-readable message and already have a
     // caller contract; wrapping them would swallow it.
     const d = blueskyDraft({ providerPostId: "already-sent" });
-    const err = await publishDraft(d, { now: true }).catch((e) => e);
+    const err = await publishDraft(d, { now: true }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PublishPreflightError);
     expect(err).not.toBeInstanceOf(PublishNotSentError);
   });

@@ -95,7 +95,7 @@ function probeDimensions(abs: string): Partial<MediaAsset> {
       ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     );
-    const parsed: FfprobeJson = JSON.parse(out);
+    const parsed = JSON.parse(out) as FfprobeJson;
     const stream = parsed.streams?.[0] ?? {};
     const duration = parseFloat(parsed.format?.duration ?? "");
     return {

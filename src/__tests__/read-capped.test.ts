@@ -64,7 +64,7 @@ describe("readCappedBody", () => {
       headers: new Headers(),
       body: {
         getReader: () => ({
-          read: async () => (sent ? { done: true } : ((sent = true), { done: false, value: new Uint8Array(16) })),
+          read: () => Promise.resolve(sent ? { done: true } : ((sent = true), { done: false, value: new Uint8Array(16) })),
           cancel: refusingCancel,
         }),
       },

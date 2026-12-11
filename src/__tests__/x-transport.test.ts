@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the vendor client, so it
 // is tested against a mocked client — bluesky-transport.test.ts's own pattern
@@ -39,14 +39,15 @@ import { xTransport } from "../x-transport.js";
 import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput, DirectQueuedReply, PublishDestination } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { stringContaining } from "./helpers/matchers.js";
 
-const createTweetMock = createTweet as unknown as ReturnType<typeof vi.fn>;
-const deleteTweetMock = deleteTweet as unknown as ReturnType<typeof vi.fn>;
-const getTweetsBatchMock = getTweetsBatch as unknown as ReturnType<typeof vi.fn>;
-const uploadImageMock = uploadImage as unknown as ReturnType<typeof vi.fn>;
-const uploadVideoMock = uploadVideo as unknown as ReturnType<typeof vi.fn>;
-const uploadGifMock = uploadGif as unknown as ReturnType<typeof vi.fn>;
-const getMeMock = getMe as unknown as ReturnType<typeof vi.fn>;
+const createTweetMock = createTweet as unknown as Mock;
+const deleteTweetMock = deleteTweet as unknown as Mock;
+const getTweetsBatchMock = getTweetsBatch as unknown as Mock;
+const uploadImageMock = uploadImage as unknown as Mock;
+const uploadVideoMock = uploadVideo as unknown as Mock;
+const uploadGifMock = uploadGif as unknown as Mock;
+const getMeMock = getMe as unknown as Mock;
 
 function notFound(): XError {
   return new XError(404, JSON.stringify({ title: "Not Found Error" }), "DELETE", "/tweets/x");
@@ -138,7 +139,7 @@ describe("x transport", () => {
       // A real Response: the shared media fetch streams res.body under a byte
       // cap (media-fetch.ts), so a plain { ok, arrayBuffer } object can no
       // longer stand in for what fetch actually returns.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
       uploadImageMock.mockResolvedValue("media-1");
       createTweetMock.mockResolvedValue({ id: "root-1", text: "with an image" });
 
@@ -154,7 +155,7 @@ describe("x transport", () => {
     it("caps uploads at 4 images even if more are attached", async () => {
       // mockImplementation, not mockResolvedValue: four fetches need four
       // bodies, and a Response body can only be consumed once.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       uploadImageMock.mockResolvedValue("m");
       createTweetMock.mockResolvedValue({ id: "root-1", text: "t" });
 
@@ -168,7 +169,7 @@ describe("x transport", () => {
     // real 512MB/140s video limits, so a refusal here would leave the QA gate
     // validating against a ceiling the upload path cannot reach.
     it("uploads a video through the chunked path instead of refusing it", async () => {
-      vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(new Uint8Array([1])));
+      vi.mocked(globalThis.fetch).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       uploadVideoMock.mockResolvedValue("vid-1");
       createTweetMock.mockResolvedValue({ id: "root-1", text: "t" });
 
@@ -187,7 +188,7 @@ describe("x transport", () => {
     });
 
     it("uploads an animated GIF as tweet_gif, not as a video", async () => {
-      vi.mocked(globalThis.fetch).mockImplementation(async () => new Response(new Uint8Array([1])));
+      vi.mocked(globalThis.fetch).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       uploadGifMock.mockResolvedValue("gif-1");
       createTweetMock.mockResolvedValue({ id: "root-1", text: "t" });
 
@@ -430,7 +431,7 @@ describe("x transport", () => {
     });
 
     it("chunks a large batch at the vendor's documented 100-id limit rather than one call per ref", async () => {
-      getTweetsBatchMock.mockImplementation(async (ids: string[]) => ({
+      getTweetsBatchMock.mockImplementation((ids: string[]) => Promise.resolve({
         data: ids.map((id) => ({ id, text: "" })),
         errors: [],
       }));
@@ -445,12 +446,12 @@ describe("x transport", () => {
 });
 
 describe("x transport: non-Error failures, alt text, url-less assets and media host errors", () => {
-  const fetchMock = () => fetch as unknown as ReturnType<typeof vi.fn>;
-  const setAltMock = setMediaAltText as unknown as ReturnType<typeof vi.fn>;
+  const fetchMock = () => fetch as unknown as Mock;
+  const setAltMock = setMediaAltText as unknown as Mock;
   // A real Response per call, resolved the way fetch resolves it: the shared
   // media fetch streams res.body under a byte cap (media-fetch.ts), and a body
   // can only be consumed once.
-  const okBytes = async () => new Response(new Uint8Array([7]));
+  const okBytes = () => Promise.resolve(new Response(new Uint8Array([7])));
 
   // Braces matter: a function RETURNED from beforeEach is run as its teardown,
   // and mockReset() returns the mock itself.
@@ -465,7 +466,7 @@ describe("x transport: non-Error failures, alt text, url-less assets and media h
   });
 
   it("refuses to post when the media host answers non-2xx", async () => {
-    fetchMock().mockImplementation(async () => new Response(null, { status: 500 }));
+    fetchMock().mockImplementation(() => Promise.resolve(new Response(null, { status: 500 })));
     await expect(xTransport.publishNow(input({ media: [image()] }))).rejects.toThrow(
       "x: failed to fetch media asset (500): https://cdn.example.com/card.png",
     );
@@ -480,10 +481,10 @@ describe("x transport: non-Error failures, alt text, url-less assets and media h
   // real body holds.
   it("refuses a media response that declares more bytes than the fetch cap", async () => {
     fetchMock().mockImplementation(
-      async () =>
-        new Response(new Uint8Array([1]), {
+      () =>
+        Promise.resolve(new Response(new Uint8Array([1]), {
           headers: { "content-length": "999999999999999" },
-        }),
+        })),
     );
     // Mocked so the pre-cap code path would publish happily: the refusal has to
     // come from the fetch cap, not from a later unmocked call.
@@ -507,7 +508,7 @@ describe("x transport: non-Error failures, alt text, url-less assets and media h
 
     await expect(xTransport.publishNow(input({ media: [asset] }))).rejects.toMatchObject({
       name: "PublishPreflightError",
-      message: expect.stringContaining("x: media asset /lib/a.png has no public url"),
+      message: stringContaining("x: media asset /lib/a.png has no public url"),
     });
     expect(createTweetMock).not.toHaveBeenCalled();
   });

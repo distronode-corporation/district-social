@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 vi.mock("../claude.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../claude.js")>()),
@@ -25,9 +25,10 @@ import {
 import { vendorLength } from "../specs.js";
 import type { Draft, MediaAsset, SourcePost } from "../types.js";
 import { UNTRUSTED_DATA_RULES } from "../untrusted.js";
+import { anyOf } from "./helpers/matchers.js";
 
-const genJsonMock = genJson as unknown as ReturnType<typeof vi.fn>;
-const readAsBase64Mock = readAsBase64 as unknown as ReturnType<typeof vi.fn>;
+const genJsonMock = genJson as unknown as Mock;
+const readAsBase64Mock = readAsBase64 as unknown as Mock;
 
 function image(overrides: Partial<MediaAsset> = {}): MediaAsset {
   return {
@@ -114,7 +115,7 @@ describe("format", () => {
       });
       await formatPost(source(), ["facebook", "linkedin"]);
       const opts = genJsonMock.mock.calls[0][1] as { schema: Record<string, unknown> };
-      expect(opts).toEqual({ schema: expect.any(Object) });
+      expect(opts).toEqual({ schema: anyOf(Object) });
       const item = (opts.schema as {
         properties: { renders: { items: { properties: { platform: { enum: string[] } }; required: string[] } } };
       }).properties.renders.items;
@@ -578,7 +579,7 @@ describe("format", () => {
         ],
       };
       const json = draftSummaryForPrompt(draft);
-      const parsed = JSON.parse(json);
+      const parsed = JSON.parse(json) as { source: { text: string; media: unknown[] }; renders: unknown };
       expect(parsed.source.text).toBe(draft.source.text);
       expect(parsed.source.media).toEqual([
         {
@@ -685,7 +686,7 @@ describe("format: prompt content and model-output fallbacks", () => {
       targets: ["facebook"],
       renders: [{ platform: "facebook", content: "hello", mediaIndices: [], rationale: "why" }],
     };
-    expect(JSON.parse(draftSummaryForPrompt(draft, { includeRationale: true })).renders[0].rationale).toBe("why");
-    expect(JSON.parse(draftSummaryForPrompt(draft)).renders[0]).not.toHaveProperty("rationale");
+    expect((JSON.parse(draftSummaryForPrompt(draft, { includeRationale: true })) as { renders: Array<{ rationale?: string }> }).renders[0].rationale).toBe("why");
+    expect((JSON.parse(draftSummaryForPrompt(draft)) as { renders: unknown[] }).renders[0]).not.toHaveProperty("rationale");
   });
 });

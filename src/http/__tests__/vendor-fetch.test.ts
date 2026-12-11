@@ -15,11 +15,14 @@ import { noResponseMessage, vendorFetch } from "../vendor-fetch.js";
 import { isUnknownOutcome } from "../retry.js";
 
 class ClientError extends Error {
+  readonly status: number;
+
   constructor(
-    readonly status: number,
+    status: number,
     message: string,
   ) {
     super(message);
+    this.status = status;
     this.name = "ClientError";
   }
 }
@@ -61,7 +64,7 @@ describe("vendorFetch", () => {
       vendorFetch("https://api.example/x", { method: "POST", body: "b", signal: callerSignal }, { timeoutMs: 1000, wrap }),
     ).resolves.toBe(res);
 
-    const [url, init] = fetchMock.mock.calls[0]!;
+    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
     expect(url).toBe("https://api.example/x");
     expect(init.method).toBe("POST");
     expect(init.body).toBe("b");

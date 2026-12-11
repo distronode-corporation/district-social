@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // Instagram Stories (PlatformRender.format "story"), against a mocked
 // graphRequest/metaCredentials exactly as instagram-transport.test.ts does.
@@ -16,9 +16,10 @@ import { instagramTransport } from "../instagram-transport.js";
 import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { objectContaining } from "./helpers/matchers.js";
 
-const graphRequestMock = graphRequest as unknown as ReturnType<typeof vi.fn>;
-const metaCredentialsMock = metaCredentials as unknown as ReturnType<typeof vi.fn>;
+const graphRequestMock = graphRequest as unknown as Mock;
+const metaCredentialsMock = metaCredentials as unknown as Mock;
 
 const CREDS = { appSecret: "app-secret-xyz", pageToken: "page-token-abc", pageId: "page-1", igUserId: "ig-user-1" };
 
@@ -160,7 +161,7 @@ describe("instagram Stories", () => {
     expect(graphRequestMock).toHaveBeenNthCalledWith(
       1,
       "ig-user-1/media",
-      expect.objectContaining({ params: expect.objectContaining({ caption: "caption copy" }) }),
+      objectContaining({ params: objectContaining({ caption: "caption copy" }) }),
     );
   });
 });

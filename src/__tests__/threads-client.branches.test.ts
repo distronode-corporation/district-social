@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { ResponseShapeError } from "../http/shape.js";
 import { isUnknownOutcome } from "../http/retry.js";
 
@@ -52,6 +52,7 @@ import {
   ALT_TEXT_MAX_CHARS,
 } from "../threads.js";
 import { isRejection } from "../retry.js";
+import { rejectionOf } from "./helpers/rejection.js";
 
 const TOKEN = "threads-user-token-abc";
 const SECRET = "threads-app-secret-xyz";
@@ -68,17 +69,17 @@ function timeoutError(): Error {
   return err;
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 
 /** The form body of the nth fetch call, parsed. */
 function bodyOfCall(index: number): URLSearchParams {
-  return new URLSearchParams(String((fetchMock.mock.calls[index][1] as RequestInit).body));
+  return new URLSearchParams(String((fetchMock.mock.calls[index][1] as RequestInit).body as string | URLSearchParams));
 }
 
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-  setThreadsCredentialsResolver(async () => ({ appSecret: SECRET, accessToken: TOKEN, userId: USER_ID }));
+  setThreadsCredentialsResolver(() => Promise.resolve({ appSecret: SECRET, accessToken: TOKEN, userId: USER_ID }));
 });
 
 afterEach(() => {
@@ -152,7 +153,7 @@ describe("what a failure that never reached Threads looks like", () => {
   it("names our own 15s budget when Threads never answers, as a ThreadsError not a raw DOMException", async () => {
     fetchMock.mockRejectedValue(timeoutError());
 
-    const err = await createContainer({ mediaType: "TEXT", text: "x" }).catch((e) => e);
+    const err = await rejectionOf(createContainer({ mediaType: "TEXT", text: "x" }), ThreadsError);
     expect(err).toBeInstanceOf(ThreadsError);
     expect(err.message).toMatch(/no response after 15s/);
     // A create that timed out may still have posted: Threads had dropped this
@@ -170,7 +171,7 @@ describe("what a failure that never reached Threads looks like", () => {
   it("reports a dropped connection with the underlying reason rather than as a timeout", async () => {
     fetchMock.mockRejectedValue(new Error("read ECONNRESET"));
 
-    const err = await getPermalink("post-1").catch((e) => e);
+    const err = await rejectionOf(getPermalink("post-1"), ThreadsError);
     expect(err).toBeInstanceOf(ThreadsError);
     expect(err.message).toBe("read ECONNRESET");
     expect(err.message).not.toMatch(/no response after/);
@@ -185,7 +186,7 @@ describe("what a failure that never reached Threads looks like", () => {
   it("keeps a non-Error rejection readable instead of losing it", async () => {
     fetchMock.mockRejectedValue("socket hang up");
 
-    const err = await getPermalink("post-1").catch((e) => e);
+    const err = await rejectionOf(getPermalink("post-1"), ThreadsError);
     expect(err).toBeInstanceOf(ThreadsError);
     expect(err.message).toBe("socket hang up");
     expect(err.status).toBe(0);
@@ -214,7 +215,7 @@ describe("responses that are technically valid and carry nothing", () => {
   it("falls back to an HTTP-shaped message when a failure carries no error envelope", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({}, 500));
 
-    const err = await createContainer({ mediaType: "TEXT", text: "x" }).catch((e) => e);
+    const err = await rejectionOf(createContainer({ mediaType: "TEXT", text: "x" }), ThreadsError);
     expect(err).toBeInstanceOf(ThreadsError);
     expect(err.message).toBe("Threads request failed with HTTP 500");
     expect(err.status).toBe(500);
@@ -282,7 +283,7 @@ describe("publishContainer refuses an id-less success", () => {
 
   it("throws for a 200 that only echoes something unrelated", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ success: true }));
-    const err = await publishContainer("container-1").catch((e) => e);
+    const err = await rejectionOf(publishContainer("container-1"), ResponseShapeError);
     // A shape error, which retry.ts counts as an unknown outcome: the publish may have landed.
     expect(err).toBeInstanceOf(ResponseShapeError);
     expect(isUnknownOutcome(err)).toBe(true);
@@ -305,7 +306,7 @@ describe("container status when the vendor says nothing useful", () => {
   it("gives up loudly instead of publishing when every status check comes back blank", async () => {
     // A fresh Response per call: a Response body reads once, so a shared
     // mockResolvedValue would hand back an already-consumed body on poll two.
-    fetchMock.mockImplementation(async () => jsonResponse({}));
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({})));
     await expect(pollContainerUntilFinished("c1", { maxAttempts: 2, intervalMs: 0 })).rejects.toThrow(
       /still IN_PROGRESS/,
     );
@@ -320,7 +321,7 @@ describe("container status when the vendor says nothing useful", () => {
    */
   it("says 'unknown error' when an ERROR state carries no error_message", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ status: "ERROR" }));
-    const err = await pollContainerUntilFinished("c1").catch((e) => e);
+    const err = await rejectionOf(pollContainerUntilFinished("c1"), ThreadsError);
     expect(err).toBeInstanceOf(ThreadsError);
     expect(err.message).toMatch(/failed processing: unknown error/);
     expect(err.message).not.toMatch(/undefined/);

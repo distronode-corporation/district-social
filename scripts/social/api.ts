@@ -16,12 +16,17 @@ import { GoogleAuth } from "google-auth-library";
 
 /** A non-2xx answer, carrying the API's own sentence. */
 export class ApiError extends Error {
+  readonly status: number;
+  readonly body: unknown;
+
   constructor(
-    readonly status: number,
-    readonly body: unknown,
+    status: number,
+    body: unknown,
   ) {
     const said = (body as { error?: unknown } | null)?.error;
     super(`HTTP ${status}: ${typeof said === "string" ? said : JSON.stringify(body)}`);
+    this.status = status;
+    this.body = body;
     this.name = "ApiError";
   }
 }

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // Facebook Page Stories (PlatformRender.format "story"), against the mocked
 // Meta client facebook-transport.test.ts uses.
@@ -18,9 +18,9 @@ import { isUnknownOutcome } from "../retry.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 
-const graphRequestMock = graphRequest as unknown as ReturnType<typeof vi.fn>;
-const metaCredentialsMock = metaCredentials as unknown as ReturnType<typeof vi.fn>;
-const ruploadMock = ruploadHostedVideo as unknown as ReturnType<typeof vi.fn>;
+const graphRequestMock = graphRequest as unknown as Mock;
+const metaCredentialsMock = metaCredentials as unknown as Mock;
+const ruploadMock = ruploadHostedVideo as unknown as Mock;
 
 const CREDS = { appSecret: "app-secret-xyz", pageToken: "page-token-abc", pageId: "page-1" };
 const AUTH = { accessToken: "page-token-abc", appSecret: "app-secret-xyz" };
@@ -148,7 +148,7 @@ describe("facebook Page Stories: video", () => {
     } finally {
       vi.useRealTimers();
     }
-    expect(graphRequestMock.mock.calls.some(([, opts]) => opts?.params?.upload_phase === "finish")).toBe(false);
+    expect((graphRequestMock.mock.calls as Array<[string, { params?: Record<string, unknown> }?]>).some(([, opts]) => opts?.params?.upload_phase === "finish")).toBe(false);
   });
 
   it("treats a finished video Story with no post_id as an unknown outcome", async () => {

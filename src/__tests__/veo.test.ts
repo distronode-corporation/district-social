@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 
 /**
  * Coverage for veo.ts, the P5 Vertex AI Veo (video generation) client.
@@ -31,7 +31,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 let saved: Record<string, string | undefined>;
 
 beforeEach(() => {
@@ -43,7 +43,7 @@ beforeEach(() => {
   setEngineDeployment({ vertexProject: FIXTURE_GCP_PROJECT });
   mockGetAccessToken.mockReset();
   mockGetAccessToken.mockResolvedValue("fake-adc-token");
-  fetchMock = vi.fn(async () => jsonResponse({ name: "projects/p/locations/us-central1/publishers/google/models/m/operations/op-1" }));
+  fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ name: "projects/p/locations/us-central1/publishers/google/models/m/operations/op-1" })));
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -56,12 +56,12 @@ afterEach(() => {
 });
 
 function lastCall(): { url: string; init: RequestInit } {
-  const [url, init] = fetchMock.mock.calls[fetchMock.mock.calls.length - 1];
+  const [url, init] = fetchMock.mock.calls[fetchMock.mock.calls.length - 1] as [string, RequestInit];
   return { url: String(url), init: init as RequestInit };
 }
 
 function sentBody(): Record<string, unknown> {
-  return JSON.parse(String(lastCall().init.body));
+  return JSON.parse(lastCall().init.body as string) as Record<string, unknown>;
 }
 
 describe("startVideoGeneration", () => {
@@ -163,7 +163,7 @@ describe("startVideoGeneration", () => {
   });
 
   it("throws VeoError, not a silent failure, when the response carries no operation name", async () => {
-    fetchMock.mockImplementation(async () => jsonResponse({}));
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({})));
     await expect(startVideoGeneration(MINIMAL)).rejects.toThrow(VeoError);
     await expect(startVideoGeneration(MINIMAL)).rejects.toThrow(/no operation name/);
   });

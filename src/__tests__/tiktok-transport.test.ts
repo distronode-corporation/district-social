@@ -46,18 +46,18 @@ function refused(code: number, message: string): Response {
 
 /** Answer each request by its path, from a queue per path. */
 function route(answers: Record<string, Array<Response | Error>>): void {
-  fetchMock.mockImplementation(async (url: string) => {
+  fetchMock.mockImplementation((url: string) => {
     const path = new URL(url).pathname.replace("/open_api/v1.3", "");
     const next = answers[path]?.shift();
-    if (!next) throw new Error(`unexpected request ${path}`);
-    if (next instanceof Error) throw next;
-    return next;
+    if (!next) return Promise.reject(new Error(`unexpected request ${path}`));
+    if (next instanceof Error) return Promise.reject(next);
+    return Promise.resolve(next);
   });
 }
 
 function calls(path: string): Array<{ url: URL; body: unknown }> {
   return (fetchMock.mock.calls as Array<[string, RequestInit]>)
-    .map(([url, init]) => ({ url: new URL(url), body: init.body ? JSON.parse(init.body as string) : undefined }))
+    .map(([url, init]) => ({ url: new URL(url), body: init.body ? (JSON.parse(init.body as string) as unknown) : undefined }))
     .filter((c) => c.url.pathname.endsWith(path));
 }
 
@@ -96,7 +96,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   creds = { accessToken: "act.token", businessId: "open-id-1", scopes: ["user.info.basic", "video.publish"] };
-  setTikTokCredentialsResolver(async () => creds);
+  setTikTokCredentialsResolver(() => Promise.resolve(creds));
   setTikTokProfileUrl(PROFILE);
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });

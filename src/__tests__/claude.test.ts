@@ -14,6 +14,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
+import { anyOf } from "./helpers/matchers.js";
 
 const h = vi.hoisted(() => ({
   create: vi.fn(),
@@ -143,7 +144,7 @@ describe("socialClaude", () => {
     expect(second).toBe(first);
     expect(h.getSecret).not.toHaveBeenCalled();
     expect(h.ctorArgs).toEqual([
-      { apiKey: null, authToken: null, baseURL: "https://api.anthropic.com", credentials: expect.any(Function) },
+      { apiKey: null, authToken: null, baseURL: "https://api.anthropic.com", credentials: anyOf(Function) },
     ]);
     expect(info).toHaveBeenCalledTimes(1);
     expect(info).toHaveBeenCalledWith(

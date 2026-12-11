@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { isUnknownOutcome } from "../retry.js";
 
 /**
@@ -43,6 +43,7 @@ import {
   listBoards,
   getPinAnalytics,
 } from "../pinterest.js";
+import { rejectionOf } from "./helpers/rejection.js";
 
 const TOKEN = "test-access-token";
 
@@ -52,7 +53,7 @@ function textResponse(status: number, body: string): Response {
     ok: status >= 200 && status < 300,
     status,
     headers: new Headers(),
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -69,17 +70,17 @@ function timeoutError(): Error {
 
 const ONE_IMAGE = [{ contentType: "image/png" as const, data: "YmFzZTY0" }];
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 
 /** The JSON body of the nth fetch call, parsed. */
 function bodyOfCall(index: number): Record<string, unknown> {
-  return JSON.parse(String((fetchMock.mock.calls[index][1] as RequestInit).body));
+  return JSON.parse((fetchMock.mock.calls[index][1] as RequestInit).body as string) as Record<string, unknown>;
 }
 
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
-  setPinterestTokenResolver(async () => TOKEN);
+  setPinterestTokenResolver(() => Promise.resolve(TOKEN));
 });
 
 afterEach(() => {
@@ -97,7 +98,7 @@ describe("what a failure that never reached Pinterest looks like", () => {
   it("names the 120s create budget and warns the pin may exist anyway when a create times out", async () => {
     fetchMock.mockRejectedValue(timeoutError());
 
-    const err = await createPin({ boardId: "board-1", images: ONE_IMAGE }).catch((e) => e);
+    const err = await rejectionOf(createPin({ boardId: "board-1", images: ONE_IMAGE }), PinterestError);
     expect(err).toBeInstanceOf(PinterestError);
     expect(err.message).toMatch(/no response after 120s/);
     expect(err.message).toMatch(/may still complete server-side; check before retrying a publish/);
@@ -114,7 +115,7 @@ describe("what a failure that never reached Pinterest looks like", () => {
   it("names the 15s read budget when a lighter call times out, so the log says which call hung", async () => {
     fetchMock.mockRejectedValue(timeoutError());
 
-    const err = await getPin("pin-1").catch((e) => e);
+    const err = await rejectionOf(getPin("pin-1"), PinterestError);
     expect(err).toBeInstanceOf(PinterestError);
     expect(err.message).toMatch(/no response after 15s/);
     expect(err.message).not.toMatch(/120s/);
@@ -130,7 +131,7 @@ describe("what a failure that never reached Pinterest looks like", () => {
   it("reports a dropped connection with the underlying reason rather than as a timeout", async () => {
     fetchMock.mockRejectedValue(new Error("read ECONNRESET"));
 
-    const err = await getPin("pin-1").catch((e) => e);
+    const err = await rejectionOf(getPin("pin-1"), PinterestError);
     expect(err).toBeInstanceOf(PinterestError);
     expect(err.message).toBe("Pinterest GET /pins/pin-1 -> 0: read ECONNRESET");
     expect(err.message).not.toMatch(/no response after/);
@@ -145,7 +146,7 @@ describe("what a failure that never reached Pinterest looks like", () => {
   it("keeps a non-Error rejection readable instead of losing it", async () => {
     fetchMock.mockRejectedValue("socket hang up");
 
-    const err = await deletePin("pin-1").catch((e) => e);
+    const err = await rejectionOf(deletePin("pin-1"), PinterestError);
     expect(err).toBeInstanceOf(PinterestError);
     expect(err.message).toBe("Pinterest DELETE /pins/pin-1 -> 0: socket hang up");
     expect(err.status).toBe(0);
@@ -175,7 +176,7 @@ describe("bodies that are not what the endpoint documents", () => {
   it("turns a non-JSON 200 into a PinterestError naming the method, the path and the body", async () => {
     fetchMock.mockResolvedValueOnce(textResponse(200, "<html><body>Access denied</body></html>"));
 
-    const err = await getPin("pin-1").catch((e) => e);
+    const err = await rejectionOf(getPin("pin-1"), PinterestError);
     expect(err).toBeInstanceOf(PinterestError);
     expect(err.message).toMatch(/expected JSON, got: <html>/);
     expect(err.message).toMatch(/Pinterest GET \/pins\/pin-1 -> 0/);

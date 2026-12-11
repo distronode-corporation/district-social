@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 /**
  * Bluesky's link card: the guarded Open Graph read (link-card.ts) and the
@@ -34,12 +34,14 @@ vi.mock("../ssrf.js", async (importActual) => {
       if (closes.lateError) throw new Error("SSRF guard: late refusal");
       return {
         dispatcher: {
-          close: async () => {
+          close: () => {
             closes.count++;
+            return Promise.resolve();
           },
-          destroy: async () => {
+          destroy: () => {
             closes.destroyed++;
-            if (closes.destroyFails) throw new Error("socket already gone");
+            if (closes.destroyFails) return Promise.reject(new Error("socket already gone"));
+            return Promise.resolve();
           },
         },
         redirect: "error",
@@ -57,10 +59,10 @@ import { buildRichText, createPost, uploadBlob } from "../bluesky.js";
 import { blueskyTransport } from "../bluesky-transport.js";
 import { fetchLinkCard, LINK_CARD_LIMITS, prepareWithin, readMetaTags, readTitleTag } from "../link-card.js";
 
-const fetchMock = (): ReturnType<typeof vi.fn> => fetch as unknown as ReturnType<typeof vi.fn>;
-const buildRichTextMock = buildRichText as unknown as ReturnType<typeof vi.fn>;
-const createPostMock = createPost as unknown as ReturnType<typeof vi.fn>;
-const uploadBlobMock = uploadBlob as unknown as ReturnType<typeof vi.fn>;
+const fetchMock = (): Mock => fetch as unknown as Mock;
+const buildRichTextMock = buildRichText as unknown as Mock;
+const createPostMock = createPost as unknown as Mock;
+const uploadBlobMock = uploadBlob as unknown as Mock;
 
 const PAGE = "https://news.example.com/blog/launch";
 const HTML_TYPE = { "content-type": "text/html; charset=utf-8" };
@@ -302,7 +304,7 @@ describe("fetchLinkCard", () => {
   });
 
   it("is no card after too many redirects", async () => {
-    fetchMock().mockImplementation(async () => new Response(null, { status: 302, headers: { location: "https://news.example.com/loop" } }));
+    fetchMock().mockImplementation(() => Promise.resolve(new Response(null, { status: 302, headers: { location: "https://news.example.com/loop" } })));
     expect(await fetchLinkCard(PAGE)).toBeNull();
     expect(fetchMock()).toHaveBeenCalledTimes(LINK_CARD_LIMITS.maxRedirects + 1);
   });
@@ -310,7 +312,7 @@ describe("fetchLinkCard", () => {
   it("refuses a redirect into a private, loopback or plain-http target without fetching it", async () => {
     for (const location of ["https://127.0.0.1/admin", "https://10.0.0.5/", "http://news.example.com/", "https://localhost/"]) {
       fetchMock().mockReset();
-      fetchMock().mockImplementation(async () => new Response(null, { status: 302, headers: { location } }));
+      fetchMock().mockImplementation(() => Promise.resolve(new Response(null, { status: 302, headers: { location } })));
       expect(await fetchLinkCard(PAGE)).toBeNull();
       expect(fetchMock()).toHaveBeenCalledTimes(1);
     }
@@ -329,10 +331,10 @@ describe("fetchLinkCard", () => {
     route({ [PAGE]: () => new Response("{}", { headers: { "content-type": "application/json" } }) });
     expect(await fetchLinkCard(PAGE)).toBeNull();
     route({ [PAGE]: () => new Response("<title>x</title>") });
-    fetchMock().mockImplementationOnce(async () => {
+    fetchMock().mockImplementationOnce(() => {
       const res = new Response("<title>x</title>");
       res.headers.delete("content-type");
-      return res;
+      return Promise.resolve(res);
     });
     expect(await fetchLinkCard(PAGE)).toBeNull();
     route({
@@ -396,7 +398,7 @@ describe("bluesky transport link card", () => {
     uploadBlobMock.mockResolvedValue(thumb);
     await publish(LINK_FACETS);
     expect(uploadBlobMock).toHaveBeenCalledWith(new Uint8Array([137, 80, 78, 71]), "image/png");
-    expect(createPostMock.mock.calls[0][0].external).toEqual({
+    expect((createPostMock.mock.calls[0][0] as { external?: unknown }).external).toEqual({
       uri: PAGE,
       title: "Launch & learn",
       description: "Voice AI <now>",
@@ -407,14 +409,14 @@ describe("bluesky transport link card", () => {
   it("posts the card without a thumb when the page has no image, and when the thumb upload is refused", async () => {
     route({ [PAGE]: () => html(`<meta property="og:title" content="T">`) });
     await publish(LINK_FACETS);
-    expect(createPostMock.mock.calls[0][0].external).toEqual({ uri: PAGE, title: "T", description: "" });
+    expect((createPostMock.mock.calls[0][0] as { external?: unknown }).external).toEqual({ uri: PAGE, title: "T", description: "" });
     expect(uploadBlobMock).not.toHaveBeenCalled();
 
     createPostMock.mockClear();
     route({ [PAGE]: () => html(OG), "https://news.example.com/img/card.png": () => png() });
     uploadBlobMock.mockRejectedValue(new Error("BlobTooLarge"));
     await publish(LINK_FACETS);
-    expect(createPostMock.mock.calls[0][0].external).toEqual({ uri: PAGE, title: "Launch & learn", description: "Voice AI <now>" });
+    expect((createPostMock.mock.calls[0][0] as { external?: unknown }).external).toEqual({ uri: PAGE, title: "Launch & learn", description: "Voice AI <now>" });
     expect(console.warn).toHaveBeenCalledWith(expect.stringMatching(/thumb upload failed.*BlobTooLarge/));
   });
 
@@ -434,7 +436,7 @@ describe("bluesky transport link card", () => {
     await publish(LINK_FACETS, [{ path: "/a.pdf", type: "document", mimeType: "application/pdf", size: 4, url: "https://cdn.example.com/a.pdf" }]).catch(
       () => undefined,
     );
-    expect(fetchMock().mock.calls.map(([u]) => u)).not.toContain(PAGE);
+    expect(fetchMock().mock.calls.map(([u]): unknown => u)).not.toContain(PAGE);
   });
 
   it("never fetches a card for a post carrying images", async () => {
@@ -442,6 +444,6 @@ describe("bluesky transport link card", () => {
     uploadBlobMock.mockResolvedValue({ ref: "img" });
     await publish(LINK_FACETS, [{ path: "/i.png", type: "image", mimeType: "image/png", size: 4, url: "https://cdn.example.com/i.png" }]);
     expect(createPostMock.mock.calls[0][0]).not.toHaveProperty("external");
-    expect(fetchMock().mock.calls.map(([u]) => u)).toEqual(["https://cdn.example.com/i.png"]);
+    expect(fetchMock().mock.calls.map(([u]): unknown => u)).toEqual(["https://cdn.example.com/i.png"]);
   });
 });

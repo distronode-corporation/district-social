@@ -41,7 +41,7 @@ function textResponse(status: number, body: string, headers: Record<string, stri
     ok: status >= 200 && status < 300,
     status,
     headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -66,7 +66,7 @@ const uploadInput: YouTubeUploadInput = {
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn<FetchFn>());
-  setYouTubeTokenResolver(async () => TOKEN);
+  setYouTubeTokenResolver(() => Promise.resolve(TOKEN));
 });
 
 describe("network and timeout wrapping", () => {
@@ -384,7 +384,7 @@ describe("token resolver on the upload path", () => {
   });
 
   it("refuses to open a resumable session on an empty token", async () => {
-    setYouTubeTokenResolver(async () => "");
+    setYouTubeTokenResolver(() => Promise.resolve(""));
     await expect(insertVideo(uploadInput)).rejects.toThrow(/empty token/);
     expect(fetchMock()).not.toHaveBeenCalled();
   });

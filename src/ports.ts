@@ -84,6 +84,17 @@ export const claudeLlm: LlmClient = Object.freeze({
   generateJson: <T>(prompt: string, opts: GenJsonOptions) => genJson<T>(prompt, opts),
 });
 
+
+/**
+ * Runs `work` now and gives its result as a promise. A throw becomes a
+ * rejection, as in an async function: the in-memory ports below have nothing
+ * to await, but their callers are promised a rejection, never a throw.
+ */
+function promised<T>(work: () => T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    resolve(work());
+  });
+}
 /** An LlmClient that answers from a script, for tests and dry runs. Records every prompt. */
 export interface ScriptedLlm extends LlmClient {
   readonly prompts: string[];
@@ -93,9 +104,11 @@ export function scriptedLlm(answer: (prompt: string, opts: GenJsonOptions) => un
   const prompts: string[] = [];
   return {
     prompts,
-    async generateJson<T>(prompt: string, opts: GenJsonOptions): Promise<T> {
-      prompts.push(prompt);
-      return answer(prompt, opts) as T;
+    generateJson<T>(prompt: string, opts: GenJsonOptions): Promise<T> {
+      return promised(() => {
+        prompts.push(prompt);
+        return answer(prompt, opts) as T;
+      });
     },
   };
 }
@@ -120,20 +133,24 @@ export interface Lock {
 export function inMemoryLock(clock: Clock = systemClock): Lock {
   const held = new Map<string, { token: symbol; until: number }>();
   return {
-    async acquire(key: string, ttlMs: number) {
-      if (!(ttlMs > 0)) throw new RangeError("a lock lease needs a positive ttlMs");
-      const now = clock.now().getTime();
-      const current = held.get(key);
-      if (current && current.until > now) return null;
-      const token = Symbol(key);
-      held.set(key, { token, until: now + ttlMs });
-      return {
-        key,
-        async release() {
-          // A lease that expired and was taken by someone else is theirs now.
-          if (held.get(key)?.token === token) held.delete(key);
-        },
-      };
+    acquire(key: string, ttlMs: number) {
+      return promised(() => {
+        if (!(ttlMs > 0)) throw new RangeError("a lock lease needs a positive ttlMs");
+        const now = clock.now().getTime();
+        const current = held.get(key);
+        if (current && current.until > now) return null;
+        const token = Symbol(key);
+        held.set(key, { token, until: now + ttlMs });
+        return {
+          key,
+          release() {
+            return promised(() => {
+              // A lease that expired and was taken by someone else is theirs now.
+              if (held.get(key)?.token === token) held.delete(key);
+            });
+          },
+        };
+      });
     },
   };
 }
@@ -153,18 +170,26 @@ export interface DraftStore {
 export function inMemoryDraftStore(): DraftStore {
   const rows = new Map<string, Draft>();
   return {
-    async get(id) {
-      const row = rows.get(id);
-      return row ? structuredClone(row) : null;
+    get(id) {
+      return promised(() => {
+        const row = rows.get(id);
+        return row ? structuredClone(row) : null;
+      });
     },
-    async put(draft) {
-      rows.set(draft.id, structuredClone(draft));
+    put(draft) {
+      return promised(() => {
+        rows.set(draft.id, structuredClone(draft));
+      });
     },
-    async list() {
-      return [...rows.values()].map((d) => structuredClone(d)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    list() {
+      return promised(() => {
+        return [...rows.values()].map((d) => structuredClone(d)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
     },
-    async delete(id) {
-      return rows.delete(id);
+    delete(id) {
+      return promised(() => {
+        return rows.delete(id);
+      });
     },
   };
 }
@@ -185,15 +210,21 @@ export interface CredentialStore {
 export function inMemoryCredentialStore(initial: Readonly<Record<string, string>> = {}): CredentialStore {
   const values = new Map(Object.entries(initial));
   return {
-    async get(name) {
-      return values.get(name) ?? null;
+    get(name) {
+      return promised(() => {
+        return values.get(name) ?? null;
+      });
     },
-    async set(name, value) {
-      if (!value) throw new Error(`refusing to store an empty credential for ${name}`);
-      values.set(name, value);
+    set(name, value) {
+      return promised(() => {
+        if (!value) throw new Error(`refusing to store an empty credential for ${name}`);
+        values.set(name, value);
+      });
     },
-    async delete(name) {
-      values.delete(name);
+    delete(name) {
+      return promised(() => {
+        values.delete(name);
+      });
     },
   };
 }
@@ -226,18 +257,24 @@ export function inMemoryMediaStore(baseUrl = "memory://media"): MediaStore {
     if (!key || key.startsWith("/") || key.split("/").includes("..")) throw new Error(`invalid media key "${key}"`);
   };
   return {
-    async put(key, body, contentType) {
-      checkKey(key);
-      objects.set(key, { body: body.slice(), contentType });
-      const path = key.split("/").map(encodeURIComponent).join("/");
-      return { key, contentType, bytes: body.byteLength, url: `${trimTrailing(baseUrl, "/")}/${path}` };
+    put(key, body, contentType) {
+      return promised(() => {
+        checkKey(key);
+        objects.set(key, { body: body.slice(), contentType });
+        const path = key.split("/").map(encodeURIComponent).join("/");
+        return { key, contentType, bytes: body.byteLength, url: `${trimTrailing(baseUrl, "/")}/${path}` };
+      });
     },
-    async get(key) {
-      const obj = objects.get(key);
-      return obj ? { body: obj.body.slice(), contentType: obj.contentType } : null;
+    get(key) {
+      return promised(() => {
+        const obj = objects.get(key);
+        return obj ? { body: obj.body.slice(), contentType: obj.contentType } : null;
+      });
     },
-    async delete(key) {
-      objects.delete(key);
+    delete(key) {
+      return promised(() => {
+        objects.delete(key);
+      });
     },
   };
 }
@@ -266,11 +303,14 @@ export interface PublishEvidence {
 }
 
 export class ApprovalRefusedError extends Error {
+  readonly reason: "unknown" | "used" | "wrong-draft" | "renders-changed";
+
   constructor(
-    readonly reason: "unknown" | "used" | "wrong-draft" | "renders-changed",
+    reason: "unknown" | "used" | "wrong-draft" | "renders-changed",
     message: string,
   ) {
     super(message);
+    this.reason = reason;
     this.name = "ApprovalRefusedError";
   }
 }
@@ -304,39 +344,45 @@ export function inMemoryApprovalGate(clock: Clock = systemClock): InMemoryApprov
       approvals.set(approval.id, approval);
       return { ...approval };
     },
-    async consume(approvalId, subject) {
-      const approval = approvals.get(approvalId);
-      if (!approval) throw new ApprovalRefusedError("unknown", `no approval ${approvalId}`);
-      if (used.has(approvalId)) throw new ApprovalRefusedError("used", `approval ${approvalId} was already used`);
-      if (approval.draftId !== subject.draftId) {
-        throw new ApprovalRefusedError("wrong-draft", `approval ${approvalId} is for another draft`);
-      }
-      if (approval.rendersHash !== subject.rendersHash) {
-        throw new ApprovalRefusedError("renders-changed", `the renders changed after approval ${approvalId}`);
-      }
-      used.add(approvalId);
-      return { ...approval };
+    consume(approvalId, subject) {
+      return promised(() => {
+        const approval = approvals.get(approvalId);
+        if (!approval) throw new ApprovalRefusedError("unknown", `no approval ${approvalId}`);
+        if (used.has(approvalId)) throw new ApprovalRefusedError("used", `approval ${approvalId} was already used`);
+        if (approval.draftId !== subject.draftId) {
+          throw new ApprovalRefusedError("wrong-draft", `approval ${approvalId} is for another draft`);
+        }
+        if (approval.rendersHash !== subject.rendersHash) {
+          throw new ApprovalRefusedError("renders-changed", `the renders changed after approval ${approvalId}`);
+        }
+        used.add(approvalId);
+        return { ...approval };
+      });
     },
-    async recordEvidence(evidence) {
-      if (!used.has(evidence.approvalId)) {
-        throw new ApprovalRefusedError("unknown", `no consumed approval ${evidence.approvalId} to record against`);
-      }
-      // The same subject checks consume makes: evidence names the draft and
-      // renders it published, and they must be the ones this approval covered.
-      // Non-null: `used` only ever holds ids consume found in `approvals`.
-      const approval = approvals.get(evidence.approvalId)!;
-      if (approval.draftId !== evidence.draftId) {
-        throw new ApprovalRefusedError("wrong-draft", `approval ${evidence.approvalId} is for another draft`);
-      }
-      if (approval.rendersHash !== evidence.rendersHash) {
-        throw new ApprovalRefusedError("renders-changed", `evidence for approval ${evidence.approvalId} names other renders`);
-      }
-      const rows = log.get(evidence.approvalId) ?? [];
-      rows.push(structuredClone(evidence));
-      log.set(evidence.approvalId, rows);
+    recordEvidence(evidence) {
+      return promised(() => {
+        if (!used.has(evidence.approvalId)) {
+          throw new ApprovalRefusedError("unknown", `no consumed approval ${evidence.approvalId} to record against`);
+        }
+        // The same subject checks consume makes: evidence names the draft and
+        // renders it published, and they must be the ones this approval covered.
+        // Non-null: `used` only ever holds ids consume found in `approvals`.
+        const approval = approvals.get(evidence.approvalId)!;
+        if (approval.draftId !== evidence.draftId) {
+          throw new ApprovalRefusedError("wrong-draft", `approval ${evidence.approvalId} is for another draft`);
+        }
+        if (approval.rendersHash !== evidence.rendersHash) {
+          throw new ApprovalRefusedError("renders-changed", `evidence for approval ${evidence.approvalId} names other renders`);
+        }
+        const rows = log.get(evidence.approvalId) ?? [];
+        rows.push(structuredClone(evidence));
+        log.set(evidence.approvalId, rows);
+      });
     },
-    async evidence(approvalId) {
-      return structuredClone(log.get(approvalId) ?? []);
+    evidence(approvalId) {
+      return promised(() => {
+        return structuredClone(log.get(approvalId) ?? []);
+      });
     },
   };
 }

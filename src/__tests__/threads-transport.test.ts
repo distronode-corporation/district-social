@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the vendor client, so it
 // is tested against a mocked client — same pattern bluesky-transport.test.ts
@@ -41,15 +41,16 @@ import { threadsTransport, liftTopicTag, VIDEO_POLL } from "../threads-transport
 import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput, DirectQueuedReply } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { stringContaining } from "./helpers/matchers.js";
 
-const getMediaInsightsMock = getMediaInsights as unknown as ReturnType<typeof vi.fn>;
-const getUserInsightsMock = getUserInsights as unknown as ReturnType<typeof vi.fn>;
-const createContainerMock = createContainer as unknown as ReturnType<typeof vi.fn>;
-const publishContainerMock = publishContainer as unknown as ReturnType<typeof vi.fn>;
-const pollMock = pollContainerUntilFinished as unknown as ReturnType<typeof vi.fn>;
-const deleteThreadMock = deleteThread as unknown as ReturnType<typeof vi.fn>;
-const getPermalinkMock = getPermalink as unknown as ReturnType<typeof vi.fn>;
-const getProfileMock = getProfile as unknown as ReturnType<typeof vi.fn>;
+const getMediaInsightsMock = getMediaInsights as unknown as Mock;
+const getUserInsightsMock = getUserInsights as unknown as Mock;
+const createContainerMock = createContainer as unknown as Mock;
+const publishContainerMock = publishContainer as unknown as Mock;
+const pollMock = pollContainerUntilFinished as unknown as Mock;
+const deleteThreadMock = deleteThread as unknown as Mock;
+const getPermalinkMock = getPermalink as unknown as Mock;
+const getProfileMock = getProfile as unknown as Mock;
 
 function render(overrides: Partial<PlatformRender> = {}): PlatformRender {
   return { platform: "threads", content: "hello from Acme", mediaIndices: [], ...overrides };
@@ -114,7 +115,7 @@ describe("threads transport", () => {
         connected: false,
         accountId: "",
         displayName: "",
-        reason: expect.stringContaining("Invalid OAuth access token"),
+        reason: stringContaining("Invalid OAuth access token"),
       });
     });
   });
@@ -360,7 +361,7 @@ describe("threads transport", () => {
         }),
       );
 
-      expect(createContainerMock.mock.calls.map((c) => c[0].text)).toEqual([
+      expect(createContainerMock.mock.calls.map((c) => (c[0] as { text: string }).text)).toEqual([
         "hello from Acme",
         "the second beat",
         "Link: https://example.com",
@@ -678,7 +679,7 @@ describe("cross-share to Instagram Story", () => {
     createContainerMock.mockResolvedValueOnce({ id: "container-1" });
     publishContainerMock.mockResolvedValueOnce({ id: "post-3" });
     await threadsTransport.publishNow(input());
-    expect(createContainerMock.mock.calls[0]![0].crossShareToIgStory).toBeUndefined();
+    expect((createContainerMock.mock.calls[0]![0] as { crossShareToIgStory?: unknown }).crossShareToIgStory).toBeUndefined();
   });
 });
 

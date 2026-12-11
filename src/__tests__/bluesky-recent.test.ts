@@ -15,11 +15,16 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../bluesky-xrpc.js")>();
   class MockCredentialSession {
     session?: unknown;
-    constructor(public serviceUrl: URL) {}
-    login = async () => {
+    public serviceUrl: URL;
+
+    constructor(serviceUrl: URL) {
+      this.serviceUrl = serviceUrl;
+    }
+    login = () => {
       this.session = { accessJwt: "a", refreshJwt: "r", handle: "h", did: "d", active: true };
+      return Promise.resolve();
     };
-    resumeSession = async () => undefined;
+    resumeSession = () => Promise.resolve(undefined);
     get hasSession() {
       return Boolean(this.session);
     }
@@ -29,7 +34,11 @@ vi.mock("../bluesky-xrpc.js", async (importOriginal) => {
       return agentDid.value;
     }
     listRecords = mockListRecords;
-    constructor(public sessionManager: MockCredentialSession) {}
+    public sessionManager: MockCredentialSession;
+
+    constructor(sessionManager: MockCredentialSession) {
+      this.sessionManager = sessionManager;
+    }
   }
   return { ...actual, CredentialSession: MockCredentialSession, Agent: MockAgent };
 });
@@ -40,7 +49,7 @@ import { BlueskyError, listRecentPosts, setBlueskyCredentialsResolver } from "..
 beforeEach(() => {
   mockListRecords.mockReset();
   agentDid.value = "did:plc:me";
-  setBlueskyCredentialsResolver(async () => ({ identifier: "example.com", password: "app-password" }));
+  setBlueskyCredentialsResolver(() => Promise.resolve({ identifier: "example.com", password: "app-password" }));
 });
 
 afterEach(() => setBlueskyCredentialsResolver(null));

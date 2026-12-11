@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the shared Meta Graph
 // client, so it is tested against a mocked client — bluesky-transport.test.ts's
@@ -26,10 +26,11 @@ import { PublishPreflightError } from "../publish.js";
 import { isRejection, isUnknownOutcome } from "../retry.js";
 import type { DirectPublishInput } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { stringContaining, objectContaining } from "./helpers/matchers.js";
 
-const graphRequestMock = graphRequest as unknown as ReturnType<typeof vi.fn>;
-const metaCredentialsMock = metaCredentials as unknown as ReturnType<typeof vi.fn>;
-const ruploadMock = ruploadHostedVideo as unknown as ReturnType<typeof vi.fn>;
+const graphRequestMock = graphRequest as unknown as Mock;
+const metaCredentialsMock = metaCredentials as unknown as Mock;
+const ruploadMock = ruploadHostedVideo as unknown as Mock;
 
 const CREDS = { appSecret: "app-secret-xyz", pageToken: "page-token-abc", pageId: "page-1" };
 
@@ -156,7 +157,7 @@ describe("facebook transport", () => {
         facebookTransport.publishNow(input({ media: [image({ path: "/lib/a.png", url: undefined })] })),
       ).rejects.toMatchObject({
         name: "PublishPreflightError",
-        message: expect.stringContaining("facebook: media asset /lib/a.png has no public url"),
+        message: stringContaining("facebook: media asset /lib/a.png has no public url"),
       });
       expect(graphRequestMock).not.toHaveBeenCalled();
     });
@@ -327,7 +328,7 @@ describe("facebook transport", () => {
       await vi.runAllTimersAsync();
       await assertion;
       expect(graphRequestMock).toHaveBeenCalledTimes(25); // start + 24 reads
-      expect(graphRequestMock.mock.calls.some(([, opts]) => opts?.params?.upload_phase === "finish")).toBe(false);
+      expect((graphRequestMock.mock.calls as Array<[string, { params?: Record<string, unknown> }?]>).some(([, opts]) => opts?.params?.upload_phase === "finish")).toBe(false);
       vi.useRealTimers();
     });
 
@@ -461,10 +462,10 @@ describe("facebook transport", () => {
 
     it("reconciles a Reel by its publishing phase, not by the node existing", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      graphRequestMock.mockImplementation(async (id: string) =>
-        id === "v-live"
+      graphRequestMock.mockImplementation((id: string) =>
+        Promise.resolve(id === "v-live"
           ? { status: { publishing_phase: { status: "complete" } } }
-          : { status: { publishing_phase: { status: "not_started" } } },
+          : { status: { publishing_phase: { status: "not_started" } } }),
       );
 
       const facts = await facebookTransport.postFacts(["reel:v-live", "reel:v-draft"]);
@@ -563,9 +564,9 @@ describe("facebook transport", () => {
     });
 
     /** DELETE answers "does not exist"; every read (the Page probe) succeeds. */
-    const goneButPageReadable = async (_id: string, opts?: { method?: string }) => {
-      if (opts?.method === "DELETE") throw notFound();
-      return { id: "page-1" };
+    const goneButPageReadable = (_id: string, opts?: { method?: string }) => {
+      if (opts?.method === "DELETE") return Promise.reject(notFound());
+      return Promise.resolve({ id: "page-1" });
     };
 
     it("treats an already-gone post (confirmed \"does not exist\") as SUCCESS, not a failure", async () => {
@@ -642,7 +643,7 @@ describe("facebook transport", () => {
       await facebookTransport.deletePost("page-1_777:photo:photo-1");
 
       const deletes = graphRequestMock.mock.calls.filter((c) => (c[1] as { method?: string }).method === "DELETE");
-      expect(deletes.map((c) => c[0])).toEqual(["page-1_777", "photo-1"]);
+      expect(deletes.map((c): unknown => c[0])).toEqual(["page-1_777", "photo-1"]);
     });
 
     it("is idempotent when BOTH objects are already gone", async () => {
@@ -822,7 +823,7 @@ describe("facebook transport: GIF", () => {
     );
     expect(graphRequestMock).toHaveBeenCalledWith(
       "page-1/photos",
-      expect.objectContaining({ params: expect.objectContaining({ url: "https://cdn.example.com/a.gif" }) }),
+      objectContaining({ params: objectContaining({ url: "https://cdn.example.com/a.gif" }) }),
     );
     expect(result.ref).toBe("page-1_9:photo:photo-9");
   });

@@ -235,11 +235,11 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
  * ⚠️ Always throws. There is no video delete in the Accounts API, and saying
  * "deleted" for a post that is still live would drop the only record of it.
  */
-async function deletePost(ref: string): Promise<void> {
-  throw new Error(
+function deletePost(ref: string): Promise<void> {
+  return Promise.reject(new Error(
     `tiktok: TikTok's API cannot delete a video post (task ${splitRef(ref).shareId}); ` +
       "delete it in the TikTok app, where it stays live until then",
-  );
+  ));
 }
 
 function factsFor(status: TikTokPublishStatus): DirectPostFacts {

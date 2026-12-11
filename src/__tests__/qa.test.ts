@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 vi.mock("../claude.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../claude.js")>()),
@@ -26,6 +26,7 @@ import {
 } from "../qa.js";
 import type { Draft, MediaAsset, Platform, PlatformRender, QAIssue, QAReport } from "../types.js";
 import { UNTRUSTED_DATA_RULES } from "../untrusted.js";
+import { stringContaining } from "./helpers/matchers.js";
 
 /** A brand context with a name and tracked-link domains, as a pack would bind them. */
 const ACME: BrandContext = {
@@ -34,7 +35,7 @@ const ACME: BrandContext = {
   linkDomains: () => ["acmebrands.com", "acmebrands.ca"],
 };
 
-const genJsonMock = genJson as unknown as ReturnType<typeof vi.fn>;
+const genJsonMock = genJson as unknown as Mock;
 
 /**
  * The reddit rules lookup used to go through the aggregator's channel-tool
@@ -50,10 +51,10 @@ function redditTransport(): DirectTransport {
   return {
     platform: "reddit",
     channelRules: () => ({ maxLength: 40000, countMode: "utf16" }),
-    connectStatus: async () => ({ connected: true, accountId: "rd-1", displayName: "acmebrands" }),
-    publishNow: async () => ({ ref: "t3_x" }),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: "rd-1", displayName: "acmebrands" }),
+    publishNow: () => Promise.resolve({ ref: "t3_x" }),
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r: string) => `https://reddit.com/${r}`,
     destinationRules: restrictionsMock,
   };
@@ -1183,7 +1184,7 @@ describe("qa", () => {
       expect(report.llmSummary).toBeUndefined();
       expect(report.issues.find((i) => i.code === "llm-qa-unavailable")).toMatchObject({
         severity: "fail",
-        message: expect.stringContaining("the model declined the request (refusal: general_harms)"),
+        message: stringContaining("the model declined the request (refusal: general_harms)"),
       });
     });
   });

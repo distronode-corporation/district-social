@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { setEngineDeployment } from "../settings.js";
 import { FIXTURE_REDDIT_USER_AGENT } from "./helpers/fixtures.js";
 import { RedditApiError, RedditError, redditUserAgent, setRedditTokenResolver, submitPost, getMe } from "../reddit.js";
@@ -33,7 +33,7 @@ function response(status: number, body: string, headers?: Record<string, string>
   return new Response(body, { status, headers });
 }
 
-const fetchMock = () => fetch as unknown as ReturnType<typeof vi.fn>;
+const fetchMock = () => fetch as unknown as Mock;
 
 /** A scripted stand-in for the global WebSocket, one instance per test. */
 class FakeSocket {
@@ -79,7 +79,7 @@ beforeEach(() => {
   FakeSocket.last = null;
   FakeSocket.throwOnConstruct = false;
   FakeSocket.throwOnClose = false;
-  setRedditTokenResolver(async () => "tok");
+  setRedditTokenResolver(() => Promise.resolve("tok"));
   setEngineDeployment({ redditUserAgent: FIXTURE_REDDIT_USER_AGENT });
   delete process.env.SOCIALMETA_REDDIT_USER_AGENT;
 });
@@ -141,7 +141,7 @@ describe("rate limits", () => {
   });
 
   it("tolerates a response stand-in with no header bag on the error path", async () => {
-    fetchMock().mockResolvedValue({ ok: false, status: 429, text: async () => "slow down" } as unknown as Response);
+    fetchMock().mockResolvedValue({ ok: false, status: 429, text: () => Promise.resolve("slow down") } as unknown as Response);
     const err = await getMe().catch((e: RedditError) => e);
     expect(err).toBeInstanceOf(RedditError);
     expect((err as RedditError).retryAfter).toBeNull();
@@ -258,7 +258,7 @@ describe("image post websocket", () => {
     const pending = submitImage().catch((e: Error) => e);
     await opened();
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(String(await pending)).toMatch(/no announcement within 30s/);
+    expect(String(await pending as Error)).toMatch(/no announcement within 30s/);
   });
 
   it("a socket that cannot be opened is an unknown outcome", async () => {
@@ -325,7 +325,7 @@ describe("transport: video", () => {
       ref: "t3_5q",
       url: "https://redd.it/5q",
     });
-    const form = new URLSearchParams(String((fetchMock().mock.calls[0][1] as RequestInit).body));
+    const form = new URLSearchParams(String((fetchMock().mock.calls[0][1] as RequestInit).body as string | URLSearchParams));
     expect(form.get("kind")).toBe("self");
     expect(warn.mock.calls[0][0]).toMatch(/1 attached asset\(s\) will NOT be uploaded/);
     warn.mockRestore();

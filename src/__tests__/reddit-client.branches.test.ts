@@ -45,7 +45,7 @@ function textResponse(status: number, body: string, headers: Record<string, stri
     ok: status >= 200 && status < 300,
     status,
     headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -59,7 +59,7 @@ function s3Response(status: number): Response {
     ok: status >= 200 && status < 300,
     status,
     headers: { get: () => null },
-    text: async () => "",
+    text: () => Promise.resolve(""),
   } as unknown as Response;
 }
 
@@ -67,7 +67,7 @@ const TOKEN = "test-access-token";
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn<FetchFn>());
-  setRedditTokenResolver(async () => TOKEN);
+  setRedditTokenResolver(() => Promise.resolve(TOKEN));
   setEngineDeployment({ redditUserAgent: FIXTURE_REDDIT_USER_AGENT });
 });
 
@@ -188,7 +188,7 @@ describe("submitPost optional flags", () => {
       resubmit: true,
     });
 
-    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body));
+    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body as string | URLSearchParams));
     expect(body.get("nsfw")).toBe("true");
     expect(body.get("sendreplies")).toBe("false");
     expect(body.get("resubmit")).toBe("true");
@@ -199,7 +199,7 @@ describe("submitPost optional flags", () => {
 
     await submitPost({ subreddit: "test", kind: "self", title: "hi", text: "body" });
 
-    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body));
+    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body as string | URLSearchParams));
     expect(body.has("nsfw")).toBe(false);
     expect(body.has("sendreplies")).toBe(false);
     expect(body.has("resubmit")).toBe(false);
@@ -210,7 +210,7 @@ describe("submitPost optional flags", () => {
 
     await submitPost({ subreddit: "test", kind: "self", title: "title only", text: "" });
 
-    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body));
+    const body = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body as string | URLSearchParams));
     expect(body.has("text")).toBe(false);
   });
 
@@ -414,12 +414,12 @@ describe("getLinkFlair hostile input", () => {
 });
 
 describe("redditMediaUploadEnabled", () => {
-  it("is off by default, because the endpoint is undocumented", async () => {
+  it("is off by default, because the endpoint is undocumented", () => {
     vi.stubEnv("SOCIALMETA_REDDIT_MEDIA_UPLOAD", "");
     expect(redditMediaUploadEnabled()).toBe(false);
   });
 
-  it("is on only for the exact opt-in value", async () => {
+  it("is on only for the exact opt-in value", () => {
     vi.stubEnv("SOCIALMETA_REDDIT_MEDIA_UPLOAD", "1");
     expect(redditMediaUploadEnabled()).toBe(true);
 
@@ -450,7 +450,7 @@ describe("uploadMediaAsset", () => {
 
     const result = await uploadMediaAsset(bytes, "card.jpg", "image/jpeg");
 
-    const leaseBody = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body));
+    const leaseBody = new URLSearchParams(String(fetchMock().mock.calls[0][1]?.body as string | URLSearchParams));
     expect(leaseBody.get("filepath")).toBe("card.jpg");
     expect(leaseBody.get("mimetype")).toBe("image/jpeg");
     expect(result).toEqual({ url: "https://bucket.s3.amazonaws.com/media/xyz.jpg", assetId: "asset-1" });

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 /**
  * The failure vocabulary of the X / Twitter vendor client, and the shapes it
@@ -54,7 +54,7 @@ function jsonResponse(status: number, body: unknown, headers?: Record<string, st
     ok: status >= 200 && status < 300,
     status,
     headers: new Headers(headers ?? {}),
-    text: async () => JSON.stringify(body),
+    text: () => Promise.resolve(JSON.stringify(body)),
   } as unknown as Response;
 }
 
@@ -64,7 +64,7 @@ function textResponse(status: number, body: string, headers?: Record<string, str
     ok: status >= 200 && status < 300,
     status,
     headers: new Headers(headers ?? {}),
-    text: async () => body,
+    text: () => Promise.resolve(body),
   } as unknown as Response;
 }
 
@@ -76,7 +76,7 @@ function emptyResponse(status: number): Response {
 const TOKEN = "test-access-token";
 const ONE_BYTE = new Uint8Array([7]) as Uint8Array<ArrayBuffer>;
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock;
 
 /** Reads the FormData a given fetch call posted, for the multipart media endpoint. */
 function formOfCall(index: number): FormData {
@@ -110,7 +110,7 @@ describe("x client failure vocabulary", () => {
   beforeEach(() => {
     fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    setXTokenResolver(async () => TOKEN);
+    setXTokenResolver(() => Promise.resolve(TOKEN));
   });
 
   afterEach(() => {

@@ -7,7 +7,7 @@
  * API's preflight, printed as a verdict and its parts, or as JSON. The client
  * is stubbed; nothing leaves the process.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type MockInstance } from "vitest";
 import { Command } from "commander";
 import { registerPreflight, renderPreflight, type PreflightView } from "../preflight.js";
 
@@ -87,7 +87,7 @@ describe("renderPreflight", () => {
 
 describe("the preflight command", () => {
   const request = vi.fn();
-  let log: ReturnType<typeof vi.spyOn>;
+  let log: MockInstance<(...data: unknown[]) => void>;
 
   function program() {
     const p = new Command().exitOverride();

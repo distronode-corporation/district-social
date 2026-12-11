@@ -98,7 +98,7 @@ describe("a destination the publish path refuses", () => {
     // publish and the panel says nothing about why. The fallback keeps the
     // operator pointed at the right platform's settings.
     assertPublishableMock.mockImplementation(() => {
-      throw "pinterest exploded";
+      throw "pinterest exploded" as unknown; // not an Error, on purpose
     });
     const issues = channelRuleChecks(
       draftWith([render({ platform: "pinterest", title: "t", board: { id: "b1" } })]),

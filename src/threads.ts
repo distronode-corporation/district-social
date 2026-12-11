@@ -120,22 +120,35 @@ export async function threadsCredentials(): Promise<ThreadsCredentials> {
  * doesn't match it.
  */
 export class ThreadsError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly code: number | null,
-    readonly subcode: number | null,
-    readonly type: string | null,
-    readonly traceId: string | null,
-    /**
+  readonly status: number;
+  readonly code: number | null;
+  readonly subcode: number | null;
+  readonly type: string | null;
+  readonly traceId: string | null;
+  /**
      * Raw `Retry-After`, verbatim. retry.ts owns the grammar; see
      * RetryAfterCarrier. Same caveat as `MetaGraphError.retryAfter`: this host
      * is Graph-family infrastructure, which prefers usage-percentage headers,
      * so null here is common and means "fall back to the backoff".
      */
-    readonly retryAfter: string | null = null,
+  readonly retryAfter: string | null;
+
+  constructor(
+    message: string,
+    status: number,
+    code: number | null,
+    subcode: number | null,
+    type: string | null,
+    traceId: string | null,
+    retryAfter: string | null = null,
   ) {
     super(message);
+    this.status = status;
+    this.code = code;
+    this.subcode = subcode;
+    this.type = type;
+    this.traceId = traceId;
+    this.retryAfter = retryAfter;
     this.name = "ThreadsError";
   }
 

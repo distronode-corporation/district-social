@@ -41,10 +41,10 @@ const fixture = JSON.parse(
   readFileSync(new URL("./fixtures/bluesky-facets.sdk.json", import.meta.url), "utf8"),
 ) as Fixture;
 
-async function resolve(handle: string): Promise<string> {
+function resolve(handle: string): Promise<string> {
   const did = fixture.resolvedHandles[handle];
-  if (!did) throw new Error(`unresolved: ${handle}`);
-  return did;
+  if (!did) return Promise.reject(new Error(`unresolved: ${handle}`));
+  return Promise.resolve(did);
 }
 
 /**
@@ -98,7 +98,7 @@ describe("detectFacets against @atproto/api's own output", () => {
     for (const text of Object.keys(LINK_EXCEPTIONS)) expect(texts.has(text)).toBe(true);
   });
 
-  it("byte offsets index UTF-8: the facet's bytes decode back to the linked text", async () => {
+  it("byte offsets index UTF-8: the facet's bytes decode back to the linked text", () => {
     const text = "👨‍👩‍👧‍👦 中文 https://example.com/👍 after";
     const [facet] = detectFacets(text)!;
     const bytes = new TextEncoder().encode(text).slice(facet!.index.byteStart, facet!.index.byteEnd);
@@ -180,6 +180,6 @@ describe("resolveMentions", () => {
    */
   it("drops a mention whose resolver throws or answers nothing, and answers undefined when none is left", async () => {
     await expect(resolveMentions(detectFacets("@nobody.example.com"), resolve)).resolves.toBeUndefined();
-    await expect(resolveMentions(detectFacets("@alice.bsky.social"), async () => "")).resolves.toBeUndefined();
+    await expect(resolveMentions(detectFacets("@alice.bsky.social"), () => Promise.resolve(""))).resolves.toBeUndefined();
   });
 });

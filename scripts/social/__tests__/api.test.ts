@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const g = vi.hoisted(() => ({
-  fetchIdToken: vi.fn(async () => "adc-id-token"),
+  fetchIdToken: vi.fn(() => Promise.resolve("adc-id-token")),
   getIdTokenClient: vi.fn(),
 }));
 vi.mock("google-auth-library", () => ({
@@ -25,7 +25,7 @@ const AUDIENCE = "https://social.example.com/api/internal/social";
 const BASE = { baseUrl: ORIGIN, audience: AUDIENCE };
 
 function reply(status: number, body: string) {
-  return { ok: status >= 200 && status < 300, status, text: async () => body } as Response;
+  return { ok: status >= 200 && status < 300, status, text: () => Promise.resolve(body) } as Response;
 }
 
 let fetchImpl: ReturnType<typeof vi.fn>;
@@ -33,7 +33,7 @@ let fetchImpl: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   vi.clearAllMocks();
   g.getIdTokenClient.mockResolvedValue({ idTokenProvider: { fetchIdToken: g.fetchIdToken } });
-  fetchImpl = vi.fn(async () => reply(200, '{"ok":true}'));
+  fetchImpl = vi.fn(() => Promise.resolve(reply(200, '{"ok":true}')));
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -69,13 +69,13 @@ describe("createApiClient", () => {
     [{ baseUrl: ORIGIN }, "no ID token audience configured: set api.audience in config.json, or SOCIAL_API_AUDIENCE"],
     [{ baseUrl: ORIGIN, audience: "" }, "no ID token audience configured"],
   ])("refuses a missing origin or audience in one line, before minting a token: %o", (opts, message) => {
-    const idToken = vi.fn(async () => "t");
+    const idToken = vi.fn(() => Promise.resolve("t"));
     expect(() => createApiClient({ ...opts, idToken })).toThrow(message);
     expect(idToken).not.toHaveBeenCalled();
   });
 
   it("sends a form as multipart, leaving its content type to fetch", async () => {
-    const client = createApiClient({ ...BASE, fetchImpl: fetchImpl as unknown as typeof fetch, idToken: async () => "t" });
+    const client = createApiClient({ ...BASE, fetchImpl: fetchImpl as unknown as typeof fetch, idToken: () => Promise.resolve("t") });
     const form = new FormData();
     await client.request("POST", "/media", form);
     const init = fetchImpl.mock.calls[0]![1] as RequestInit;
@@ -85,28 +85,28 @@ describe("createApiClient", () => {
 
   it("answers null for an empty body", async () => {
     fetchImpl.mockResolvedValue(reply(200, ""));
-    const client = createApiClient({ ...BASE, fetchImpl: fetchImpl as unknown as typeof fetch, idToken: async () => "t" });
+    const client = createApiClient({ ...BASE, fetchImpl: fetchImpl as unknown as typeof fetch, idToken: () => Promise.resolve("t") });
     expect(await client.request("GET", "/accounts")).toBeNull();
   });
 
   it("throws the API's own sentence on a refusal", async () => {
     fetchImpl.mockResolvedValue(reply(409, '{"error":"This draft changed after the renders were approved"}'));
-    const client = createApiClient({ ...BASE, fetchImpl: fetchImpl as unknown as typeof fetch, idToken: async () => "t" });
-    const err = await client.request("POST", "/drafts/x/publish", {}).catch((e) => e);
+    const client = createApiClient({ ...BASE, fetchImpl: fetchImpl as unknown as typeof fetch, idToken: () => Promise.resolve("t") });
+    const err = await client.request("POST", "/drafts/x/publish", {}).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 409, message: "HTTP 409: This draft changed after the renders were approved" });
   });
 
   it("keeps a non-JSON refusal (an edge page) as text in the message", async () => {
     fetchImpl.mockResolvedValue(reply(502, "<html>Bad gateway</html>"));
-    const client = createApiClient({ ...BASE, fetchImpl: fetchImpl as unknown as typeof fetch, idToken: async () => "t" });
+    const client = createApiClient({ ...BASE, fetchImpl: fetchImpl as unknown as typeof fetch, idToken: () => Promise.resolve("t") });
     await expect(client.request("GET", "/accounts")).rejects.toThrow('HTTP 502: "<html>Bad gateway</html>"');
   });
 
   it("uses the global fetch when none is given", async () => {
     vi.stubGlobal("fetch", fetchImpl);
     try {
-      await createApiClient({ ...BASE, idToken: async () => "t" }).request("GET", "/accounts");
+      await createApiClient({ ...BASE, idToken: () => Promise.resolve("t") }).request("GET", "/accounts");
       expect(fetchImpl).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
@@ -127,7 +127,7 @@ describe("configuredOrigin: the configured origin must be a bare https origin", 
     "ftp://social.example.com",
   ])("refuses %s, before minting a token", (url) => {
     expect(() => configuredOrigin(url)).toThrow(`refusing configured API base URL "${url}": it must be a bare https origin`);
-    const idToken = vi.fn(async () => "t");
+    const idToken = vi.fn(() => Promise.resolve("t"));
     expect(() => createApiClient({ baseUrl: url, audience: AUDIENCE, idToken })).toThrow(/refusing configured/);
     expect(idToken).not.toHaveBeenCalled();
   });
@@ -167,7 +167,7 @@ describe("pinnedBaseUrl: ⛔ the ID token goes to the configured origin only", (
     expect(() => pinnedBaseUrl(url, ORIGIN)).toThrow(
       `refusing API base URL "${url}": the agent API is ${ORIGIN} only, because every request carries the agent's ID token`,
     );
-    const idToken = vi.fn(async () => "t");
+    const idToken = vi.fn(() => Promise.resolve("t"));
     expect(() => createApiClient({ ...BASE, requestedBaseUrl: url, idToken })).toThrow(/refusing API base URL/);
     expect(idToken).not.toHaveBeenCalled();
   });

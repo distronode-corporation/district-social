@@ -115,15 +115,22 @@ const INIT_UPLOAD_TIMEOUT_MS = 15_000;
 const UPLOAD_TIMEOUT_MS = 600_000;
 
 export class YouTubeError extends Error {
+  public status: number;
+  public body: string;
+  /** Raw `Retry-After`, verbatim. retry.ts owns the grammar; see RetryAfterCarrier. */
+  public retryAfter: string | null;
+
   constructor(
-    public status: number,
-    public body: string,
+    status: number,
+    body: string,
     method: string,
     path: string,
-    /** Raw `Retry-After`, verbatim. retry.ts owns the grammar; see RetryAfterCarrier. */
-    public retryAfter: string | null = null,
+    retryAfter: string | null = null,
   ) {
     super(`YouTube ${method} ${path} -> ${status}: ${body.slice(0, 500)}`);
+    this.status = status;
+    this.body = body;
+    this.retryAfter = retryAfter;
   }
 }
 

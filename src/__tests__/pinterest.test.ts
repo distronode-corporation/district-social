@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
  * an account that has plenty.
  */
 
-vi.mock("../media.js", () => ({ ensureUploaded: vi.fn(async (a: unknown) => a) }));
+vi.mock("../media.js", () => ({ ensureUploaded: vi.fn((a: unknown) => Promise.resolve(a)) }));
 
 import {
   assertPinterestBoard,
@@ -44,10 +44,10 @@ function pinterestTransport(): DirectTransport {
   return {
     platform: "pinterest",
     channelRules: () => ({ maxLength: 500, countMode: "utf16" }),
-    connectStatus: async () => ({ connected: true, accountId: "pin-1", displayName: "examplebrand" }),
-    publishNow: async () => ({ ref: "pin-x" }),
+    connectStatus: () => Promise.resolve({ connected: true, accountId: "pin-1", displayName: "examplebrand" }),
+    publishNow: () => Promise.resolve({ ref: "pin-x" }),
     deletePost: async () => {},
-    postFacts: async () => new Map(),
+    postFacts: () => Promise.resolve(new Map()),
     postUrl: (r: string) => `https://pinterest.com/pin/${r}`,
     listBoards,
   };

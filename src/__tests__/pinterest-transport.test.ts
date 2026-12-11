@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the vendor client, so it
 // is tested against a mocked client — bluesky-transport.test.ts's own pattern
@@ -33,12 +33,13 @@ import { pinterestTransport } from "../pinterest-transport.js";
 import { PublishPreflightError, publishDestination } from "../publish.js";
 import type { DirectPublishInput, PublishDestination } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
+import { stringContaining, stringMatching } from "./helpers/matchers.js";
 
-const createPinMock = createPin as unknown as ReturnType<typeof vi.fn>;
-const getPinMock = getPin as unknown as ReturnType<typeof vi.fn>;
-const deletePinMock = deletePin as unknown as ReturnType<typeof vi.fn>;
-const listBoardsMock = listBoards as unknown as ReturnType<typeof vi.fn>;
-const getUserAccountMock = getUserAccount as unknown as ReturnType<typeof vi.fn>;
+const createPinMock = createPin as unknown as Mock;
+const getPinMock = getPin as unknown as Mock;
+const deletePinMock = deletePin as unknown as Mock;
+const listBoardsMock = listBoards as unknown as Mock;
+const getUserAccountMock = getUserAccount as unknown as Mock;
 
 function notFound(): PinterestError {
   return new PinterestError(404, JSON.stringify({ code: 8, message: "Pin not found" }), "GET", "/pins/x");
@@ -115,7 +116,7 @@ describe("pinterest transport", () => {
       // A real Response: the shared media fetch streams res.body under a byte
       // cap (media-fetch.ts), so a plain { ok, arrayBuffer } object can no
       // longer stand in for what fetch actually returns.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
       createPinMock.mockResolvedValue({ id: "pin-1", link: undefined, title: "t", boardId: "board-1" });
 
       const result = await pinterestTransport.publishNow(input());
@@ -153,7 +154,7 @@ describe("pinterest transport", () => {
      * deliberately, because Pinterest carries it as its own field.
      */
     it("sends the draft's destination link, which never appears in the copy", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
       createPinMock.mockResolvedValue({ id: "pin-1" });
 
       await pinterestTransport.publishNow(input());
@@ -163,13 +164,13 @@ describe("pinterest transport", () => {
       );
       // The copy itself carries no URL, which is exactly why the link has to
       // travel separately.
-      expect(createPinMock.mock.calls[0][0].description).not.toContain("http");
+      expect((createPinMock.mock.calls[0][0] as { description: string }).description).not.toContain("http");
     });
 
     // A tracked pin links straight to the post with its UTMs (no /l/ redirect,
     // which Pinterest blocks or warns on); publishDestination picks it.
     it("sends a tracked pin's UTM'd link, as publishDestination resolves it", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
       createPinMock.mockResolvedValue({ id: "pin-1" });
       const post = "https://www.example.com/blog/post";
       const pinLink = `${post}?utm_source=pinterest&utm_medium=social&utm_campaign=socialhq_1&utm_content=pinCode`;
@@ -188,7 +189,7 @@ describe("pinterest transport", () => {
      * refuse publishes the aggregator path accepted.
      */
     it("falls back to the settings-default board when the draft names none", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
       createPinMock.mockResolvedValue({ id: "pin-2" });
 
       await pinterestTransport.publishNow(
@@ -232,7 +233,7 @@ describe("pinterest transport", () => {
     it("builds a multi-image carousel body when 2-5 images are attached", async () => {
       // mockImplementation: a carousel fetches each image, and a Response body
       // can only be consumed once.
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([9])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([9]))));
       createPinMock.mockResolvedValue({ id: "pin-2", boardId: "board-1" });
       const images = [image({ url: "https://cdn.example.com/1.png" }), image({ url: "https://cdn.example.com/2.png" })];
 
@@ -249,7 +250,7 @@ describe("pinterest transport", () => {
     });
 
     it("caps uploads at 5 images even if more are attached", async () => {
-      (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async () => new Response(new Uint8Array([1])));
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
       createPinMock.mockResolvedValue({ id: "pin-3", boardId: "board-1" });
       const sixImages = Array.from({ length: 6 }, (_, i) => image({ url: `https://cdn.example.com/${i}.png` }));
 
@@ -357,7 +358,7 @@ describe("pinterest transport", () => {
 });
 
 describe("pinterest transport: non-Error failures, url-less assets and media host errors", () => {
-  const fetchMock = () => fetch as unknown as ReturnType<typeof vi.fn>;
+  const fetchMock = () => fetch as unknown as Mock;
 
   it("connectStatus stringifies a thrown non-Error into the reason", async () => {
     getUserAccountMock.mockRejectedValue("socket hang up");
@@ -366,7 +367,7 @@ describe("pinterest transport: non-Error failures, url-less assets and media hos
   });
 
   it("refuses to create the pin when the media host answers non-2xx", async () => {
-    fetchMock().mockResolvedValue({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) });
+    fetchMock().mockResolvedValue({ ok: false, status: 404, arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) });
     await expect(pinterestTransport.publishNow(input())).rejects.toThrow(
       "pinterest: failed to fetch media asset (404): https://cdn.example.com/card.png",
     );
@@ -374,25 +375,25 @@ describe("pinterest transport: non-Error failures, url-less assets and media hos
   });
 
   it("refuses a selected asset with no public url instead of pinning without it", async () => {
-    fetchMock().mockImplementation(async () => new Response(new Uint8Array([4])));
+    fetchMock().mockImplementation(() => Promise.resolve(new Response(new Uint8Array([4]))));
     createPinMock.mockResolvedValue({ id: "pin-2", link: undefined, title: "t", boardId: "board-1" });
 
     await expect(
       pinterestTransport.publishNow(input({ media: [image({ url: undefined, path: "/lib/a.png" }), image()] })),
     ).rejects.toMatchObject({
       name: "PublishPreflightError",
-      message: expect.stringContaining("pinterest: media asset /lib/a.png has no public url"),
+      message: stringContaining("pinterest: media asset /lib/a.png has no public url"),
     });
     expect(createPinMock).not.toHaveBeenCalled();
   });
 
   it("refuses a GIF beside a still image instead of dropping it from the pin", async () => {
-    fetchMock().mockImplementation(async () => new Response(new Uint8Array([4])));
+    fetchMock().mockImplementation(() => Promise.resolve(new Response(new Uint8Array([4]))));
     await expect(
       pinterestTransport.publishNow(
         input({ media: [image(), image({ type: "gif", mimeType: "image/gif", path: "/lib/a.gif" })] }),
       ),
-    ).rejects.toMatchObject({ name: "PublishPreflightError", message: expect.stringMatching(/animated GIFs/) });
+    ).rejects.toMatchObject({ name: "PublishPreflightError", message: stringMatching(/animated GIFs/) });
     expect(fetchMock()).not.toHaveBeenCalled();
     expect(createPinMock).not.toHaveBeenCalled();
   });

@@ -87,7 +87,7 @@ export function loadConfig(): SocialHqConfig {
         `Create one: cp ${path.join(PKG_ROOT, "config.example.json")} ${CONFIG_PATH}`,
     );
   }
-  const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+  const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8")) as Partial<SocialHqConfig>;
   // Every override here must name the variable the ENGINE reads
   // (src/settings.ts), or the CLI reports a configuration the engine never
   // used.
@@ -99,7 +99,7 @@ export function loadConfig(): SocialHqConfig {
 }
 
 export function saveConfig(patch: Partial<SocialHqConfig>): SocialHqConfig {
-  const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
+  const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8")) as Record<string, unknown>;
   const next = { ...raw, ...patch };
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(next, null, 2) + "\n");
   _config = null;
@@ -114,7 +114,7 @@ export function saveConfig(patch: Partial<SocialHqConfig>): SocialHqConfig {
  */
 export function readApiConfig(): ApiConfig {
   if (!fs.existsSync(CONFIG_PATH)) return {};
-  const api: unknown = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8")).api;
+  const api = (JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8")) as { api?: unknown }).api;
   if (api === undefined) return {};
   const ok =
     api !== null &&

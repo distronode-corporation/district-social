@@ -56,18 +56,25 @@ export class TikTokError extends Error {
   /** TikTok refused before doing anything; retry.ts may repeat even a create. */
   readonly rateLimited: boolean;
 
+  /** HTTP status; 0 when no response arrived (vendor-fetch.ts's contract). */
+  public status: number;
+  /** The envelope's `code`, or null when there was no envelope to read. */
+  public code: number | null;
+  /** Raw `Retry-After`, verbatim. retry.ts owns the grammar. */
+  public retryAfter: string | null;
+
   constructor(
-    /** HTTP status; 0 when no response arrived (vendor-fetch.ts's contract). */
-    public status: number,
-    /** The envelope's `code`, or null when there was no envelope to read. */
-    public code: number | null,
+    status: number,
+    code: number | null,
     message: string,
     method: string,
     path: string,
-    /** Raw `Retry-After`, verbatim. retry.ts owns the grammar. */
-    public retryAfter: string | null = null,
+    retryAfter: string | null = null,
   ) {
     super(`TikTok ${method} ${path} -> ${code === null ? status : `code ${code}`}: ${message.slice(0, 500)}`);
+    this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
     this.name = "TikTokError";
     this.rateLimited = code !== null && RATE_LIMIT_CODES.has(code);
   }

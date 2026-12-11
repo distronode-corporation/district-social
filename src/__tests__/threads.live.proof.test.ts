@@ -63,7 +63,7 @@ describe.runIf(enabled)("threads transport live proof", () => {
   });
 
   beforeEach(() => {
-    setThreadsCredentialsResolver(async () => creds);
+    setThreadsCredentialsResolver(() => Promise.resolve(creds));
   });
 
   it("reports the real account as connected", async () => {
