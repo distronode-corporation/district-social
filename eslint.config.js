@@ -39,10 +39,4 @@ export default tseslint.config(
       "@typescript-eslint/no-deprecated": "error",
     },
   },
-  {
-    // Off in tests only (they pass on the sources): also on the tracking list.
-    files: ["**/__tests__/**/*.ts", "**/*.test.ts"],
-    rules: {
-    },
-  },
 );

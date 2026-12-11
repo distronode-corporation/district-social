@@ -84,6 +84,17 @@ export const claudeLlm: LlmClient = Object.freeze({
   generateJson: <T>(prompt: string, opts: GenJsonOptions) => genJson<T>(prompt, opts),
 });
 
+
+/**
+ * Runs `work` now and gives its result as a promise. A throw becomes a
+ * rejection, as in an async function: the in-memory ports below have nothing
+ * to await, but their callers are promised a rejection, never a throw.
+ */
+function promised<T>(work: () => T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    resolve(work());
+  });
+}
 /** An LlmClient that answers from a script, for tests and dry runs. Records every prompt. */
 export interface ScriptedLlm extends LlmClient {
   readonly prompts: string[];
@@ -94,10 +105,9 @@ export function scriptedLlm(answer: (prompt: string, opts: GenJsonOptions) => un
   return {
     prompts,
     generateJson<T>(prompt: string, opts: GenJsonOptions): Promise<T> {
-      prompts.push(prompt);
-      // Called in the executor, so an answer that throws rejects, as a model call would.
-      return new Promise<T>((resolve) => {
-        resolve(answer(prompt, opts) as T);
+      return promised(() => {
+        prompts.push(prompt);
+        return answer(prompt, opts) as T;
       });
     },
   };
@@ -124,19 +134,22 @@ export function inMemoryLock(clock: Clock = systemClock): Lock {
   const held = new Map<string, { token: symbol; until: number }>();
   return {
     acquire(key: string, ttlMs: number) {
-      if (!(ttlMs > 0)) return Promise.reject(new RangeError("a lock lease needs a positive ttlMs"));
-      const now = clock.now().getTime();
-      const current = held.get(key);
-      if (current && current.until > now) return Promise.resolve(null);
-      const token = Symbol(key);
-      held.set(key, { token, until: now + ttlMs });
-      return Promise.resolve({
-        key,
-        release() {
-          // A lease that expired and was taken by someone else is theirs now.
-          if (held.get(key)?.token === token) held.delete(key);
-          return Promise.resolve();
-        },
+      return promised(() => {
+        if (!(ttlMs > 0)) throw new RangeError("a lock lease needs a positive ttlMs");
+        const now = clock.now().getTime();
+        const current = held.get(key);
+        if (current && current.until > now) return null;
+        const token = Symbol(key);
+        held.set(key, { token, until: now + ttlMs });
+        return {
+          key,
+          release() {
+            return promised(() => {
+              // A lease that expired and was taken by someone else is theirs now.
+              if (held.get(key)?.token === token) held.delete(key);
+            });
+          },
+        };
       });
     },
   };
@@ -158,18 +171,25 @@ export function inMemoryDraftStore(): DraftStore {
   const rows = new Map<string, Draft>();
   return {
     get(id) {
-      const row = rows.get(id);
-      return Promise.resolve(row ? structuredClone(row) : null);
+      return promised(() => {
+        const row = rows.get(id);
+        return row ? structuredClone(row) : null;
+      });
     },
     put(draft) {
-      rows.set(draft.id, structuredClone(draft));
-      return Promise.resolve();
+      return promised(() => {
+        rows.set(draft.id, structuredClone(draft));
+      });
     },
     list() {
-      return Promise.resolve([...rows.values()].map((d) => structuredClone(d)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+      return promised(() => {
+        return [...rows.values()].map((d) => structuredClone(d)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
     },
     delete(id) {
-      return Promise.resolve(rows.delete(id));
+      return promised(() => {
+        return rows.delete(id);
+      });
     },
   };
 }
@@ -191,16 +211,20 @@ export function inMemoryCredentialStore(initial: Readonly<Record<string, string>
   const values = new Map(Object.entries(initial));
   return {
     get(name) {
-      return Promise.resolve(values.get(name) ?? null);
+      return promised(() => {
+        return values.get(name) ?? null;
+      });
     },
     set(name, value) {
-      if (!value) return Promise.reject(new Error(`refusing to store an empty credential for ${name}`));
-      values.set(name, value);
-      return Promise.resolve();
+      return promised(() => {
+        if (!value) throw new Error(`refusing to store an empty credential for ${name}`);
+        values.set(name, value);
+      });
     },
     delete(name) {
-      values.delete(name);
-      return Promise.resolve();
+      return promised(() => {
+        values.delete(name);
+      });
     },
   };
 }
@@ -229,21 +253,28 @@ export interface MediaStore {
  */
 export function inMemoryMediaStore(baseUrl = "memory://media"): MediaStore {
   const objects = new Map<string, { body: Uint8Array; contentType: string }>();
-  const isValidKey = (key: string) => !!key && !key.startsWith("/") && !key.split("/").includes("..");
+  const checkKey = (key: string) => {
+    if (!key || key.startsWith("/") || key.split("/").includes("..")) throw new Error(`invalid media key "${key}"`);
+  };
   return {
     put(key, body, contentType) {
-      if (!isValidKey(key)) return Promise.reject(new Error(`invalid media key "${key}"`));
-      objects.set(key, { body: body.slice(), contentType });
-      const path = key.split("/").map(encodeURIComponent).join("/");
-      return Promise.resolve({ key, contentType, bytes: body.byteLength, url: `${trimTrailing(baseUrl, "/")}/${path}` });
+      return promised(() => {
+        checkKey(key);
+        objects.set(key, { body: body.slice(), contentType });
+        const path = key.split("/").map(encodeURIComponent).join("/");
+        return { key, contentType, bytes: body.byteLength, url: `${trimTrailing(baseUrl, "/")}/${path}` };
+      });
     },
     get(key) {
-      const obj = objects.get(key);
-      return Promise.resolve(obj ? { body: obj.body.slice(), contentType: obj.contentType } : null);
+      return promised(() => {
+        const obj = objects.get(key);
+        return obj ? { body: obj.body.slice(), contentType: obj.contentType } : null;
+      });
     },
     delete(key) {
-      objects.delete(key);
-      return Promise.resolve();
+      return promised(() => {
+        objects.delete(key);
+      });
     },
   };
 }
@@ -314,39 +345,44 @@ export function inMemoryApprovalGate(clock: Clock = systemClock): InMemoryApprov
       return { ...approval };
     },
     consume(approvalId, subject) {
-      const approval = approvals.get(approvalId);
-      if (!approval) return Promise.reject(new ApprovalRefusedError("unknown", `no approval ${approvalId}`));
-      if (used.has(approvalId)) return Promise.reject(new ApprovalRefusedError("used", `approval ${approvalId} was already used`));
-      if (approval.draftId !== subject.draftId) {
-        return Promise.reject(new ApprovalRefusedError("wrong-draft", `approval ${approvalId} is for another draft`));
-      }
-      if (approval.rendersHash !== subject.rendersHash) {
-        return Promise.reject(new ApprovalRefusedError("renders-changed", `the renders changed after approval ${approvalId}`));
-      }
-      used.add(approvalId);
-      return Promise.resolve({ ...approval });
+      return promised(() => {
+        const approval = approvals.get(approvalId);
+        if (!approval) throw new ApprovalRefusedError("unknown", `no approval ${approvalId}`);
+        if (used.has(approvalId)) throw new ApprovalRefusedError("used", `approval ${approvalId} was already used`);
+        if (approval.draftId !== subject.draftId) {
+          throw new ApprovalRefusedError("wrong-draft", `approval ${approvalId} is for another draft`);
+        }
+        if (approval.rendersHash !== subject.rendersHash) {
+          throw new ApprovalRefusedError("renders-changed", `the renders changed after approval ${approvalId}`);
+        }
+        used.add(approvalId);
+        return { ...approval };
+      });
     },
     recordEvidence(evidence) {
-      if (!used.has(evidence.approvalId)) {
-        return Promise.reject(new ApprovalRefusedError("unknown", `no consumed approval ${evidence.approvalId} to record against`));
-      }
-      // The same subject checks consume makes: evidence names the draft and
-      // renders it published, and they must be the ones this approval covered.
-      // Non-null: `used` only ever holds ids consume found in `approvals`.
-      const approval = approvals.get(evidence.approvalId)!;
-      if (approval.draftId !== evidence.draftId) {
-        return Promise.reject(new ApprovalRefusedError("wrong-draft", `approval ${evidence.approvalId} is for another draft`));
-      }
-      if (approval.rendersHash !== evidence.rendersHash) {
-        return Promise.reject(new ApprovalRefusedError("renders-changed", `evidence for approval ${evidence.approvalId} names other renders`));
-      }
-      const rows = log.get(evidence.approvalId) ?? [];
-      rows.push(structuredClone(evidence));
-      log.set(evidence.approvalId, rows);
-      return Promise.resolve();
+      return promised(() => {
+        if (!used.has(evidence.approvalId)) {
+          throw new ApprovalRefusedError("unknown", `no consumed approval ${evidence.approvalId} to record against`);
+        }
+        // The same subject checks consume makes: evidence names the draft and
+        // renders it published, and they must be the ones this approval covered.
+        // Non-null: `used` only ever holds ids consume found in `approvals`.
+        const approval = approvals.get(evidence.approvalId)!;
+        if (approval.draftId !== evidence.draftId) {
+          throw new ApprovalRefusedError("wrong-draft", `approval ${evidence.approvalId} is for another draft`);
+        }
+        if (approval.rendersHash !== evidence.rendersHash) {
+          throw new ApprovalRefusedError("renders-changed", `evidence for approval ${evidence.approvalId} names other renders`);
+        }
+        const rows = log.get(evidence.approvalId) ?? [];
+        rows.push(structuredClone(evidence));
+        log.set(evidence.approvalId, rows);
+      });
     },
     evidence(approvalId) {
-      return Promise.resolve(structuredClone(log.get(approvalId) ?? []));
+      return promised(() => {
+        return structuredClone(log.get(approvalId) ?? []);
+      });
     },
   };
 }

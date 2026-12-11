@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import type { CliDeps } from "../cli.js";
+import { rejectingWith } from "../../../src/__tests__/helpers/rejection.js";
 
 const h = vi.hoisted(() => ({
   request: vi.fn(),
@@ -597,6 +598,13 @@ describe("main-module wrapper", () => {
     h.request.mockRejectedValue(new Error("HTTP 404: Draft not found"));
     await importAs(["node", "/repo/scripts/social/cli.ts", "show", "nope"]);
     expect(err).toHaveBeenCalledWith("error: HTTP 404: Draft not found");
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("prints a rejection that is not an Error by its value, and still exits 1", async () => {
+    h.request.mockImplementation(() => rejectingWith("socket closed"));
+    await importAs(["node", "/repo/scripts/social/cli.ts", "show", "nope"]);
+    expect(err).toHaveBeenCalledWith("error: socket closed");
     expect(exit).toHaveBeenCalledWith(1);
   });
 });

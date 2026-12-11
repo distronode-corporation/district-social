@@ -20,6 +20,7 @@ import {
   type Platform,
   type QAReport,
 } from "../../src/index.js";
+import { getErrorMessage } from "../../src/error-message.js";
 
 /**
  * The Social HQ CLI: a client of a Social HQ agent API (/api/internal/social/*).
@@ -512,10 +513,10 @@ export function isMain(argv1: string | undefined, basename: string): boolean {
   return !!argv1 && path.basename(argv1) === basename;
 }
 
-/** Runs a program on process.argv; a command's error prints as `error: <message>` and exits 1. */
+/** Runs a program on process.argv; a command's error prints as `error: <message>` and exits 1, whatever was thrown. */
 export function runCli(program: Command): void {
   program.parseAsync().catch((err: unknown) => {
-    console.error(`error: ${(err as Error).message}`);
+    console.error(`error: ${getErrorMessage(err)}`);
     process.exit(1);
   });
 }
