@@ -7,6 +7,7 @@
 # district-social
 
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16830/badge)](https://www.bestpractices.dev/projects/16830)
+[![OpenSSF Baseline](https://www.bestpractices.dev/projects/16830/baseline)](https://www.bestpractices.dev/projects/16830)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/distronode-corporation/district-social/badge)](https://scorecard.dev/viewer/?uri=github.com/distronode-corporation/district-social)
 [![npm version](https://img.shields.io/npm/v/district-social)](https://www.npmjs.com/package/district-social)
 [![Latest release](https://img.shields.io/github/v/release/distronode-corporation/district-social?label=release)](https://github.com/distronode-corporation/district-social/releases)
