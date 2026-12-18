@@ -97,6 +97,11 @@ per file, by the thresholds in `vitest.config.ts`. The rules that go with it:
   the pull request why a new dependency is worth its weight. Its licence must be on the
   allowlist in `.github/scripts/check-licenses.mjs`.
 
+Dependabot proposes npm and GitHub Actions updates weekly, and `dependency-review.yml` runs
+GitHub's dependency review on pull requests. Choosing, pinning and tracking a dependency follows
+the organization's
+[dependency policy](https://github.com/distronode-corporation/.github/blob/main/GOVERNANCE.md#dependencies).
+
 ## Releasing
 
 A release is a `vX.Y.Z` tag on main, and `.github/workflows/release.yml` publishes the package
@@ -115,9 +120,18 @@ never re-tagged: a bad one gets a new patch version.
 Conventional Commits are not required. What is required is that the message says **why**,
 not just what. The diff already says what.
 
-There is no Developer Certificate of Origin sign-off requirement. By opening a pull
-request you agree that your contribution is licensed under the Apache License, Version
-2.0, as section 5 of that licence describes.
+By opening a pull request you agree that your contribution is licensed under the Apache License,
+Version 2.0, as section 5 of that licence describes.
+
+Every commit carries a [Developer Certificate of Origin](https://developercertificate.org/)
+sign-off: a `Signed-off-by:` line naming the commit's author, which `git commit -s` adds. It
+certifies that you wrote the change, or otherwise have the right to submit it under the project's
+licence. The `dco` check fails a pull request with a commit that lacks one; add it with
+`git commit --amend --no-edit -s` for the last commit, or `git rebase --signoff origin/main` for
+several, then `git push --force-with-lease`. Dependabot's commits in its own pull requests are
+exempt. The organization's
+[CONTRIBUTING.md](https://github.com/distronode-corporation/.github/blob/main/CONTRIBUTING.md#sign-off-developer-certificate-of-origin)
+has the details.
 
 Keep pull requests focused: one change, with its tests and docs. Documentation moves with
 the code: a change in behaviour updates README.md, ARCHITECTURE.md, SECURITY-MODEL.md or
