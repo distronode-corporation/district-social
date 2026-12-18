@@ -85,8 +85,8 @@ per file, by the thresholds in `vitest.config.ts`. The rules that go with it:
   been published at least seven days before the pull request adds it. A compromised
   release is usually caught and pulled within days; the wait keeps it out of this tree.
   Dependabot applies the same 7-day cooldown to its routine version updates. A security
-  update is the exception: Dependabot opens it as soon as the advisory lands, and a person
-  reviews it like any other change.
+  update is the exception: Dependabot opens it without the wait, once a fixed version
+  exists, and a person reviews it like any other change.
 - **Overrides are for advisories.** `overrides.minimatch` holds eslint's and
   typescript-eslint's `minimatch` at 11.0.10, the first release with the fixes for
   GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 and GHSA-3924-r96c-gp9w (it
@@ -133,9 +133,10 @@ check fails a pull request with a commit that lacks one; to fix your own commits
 `user.name` and `user.email` to yours and run
 `git commit --amend --no-edit --allow-empty -s --reset-author` for the last commit, or, when
 every commit on the branch is yours and none is a merge,
-`git rebase --exec 'git commit --amend --no-edit --allow-empty -s --reset-author' origin/main`
-for several (it resets the author of every commit it replays, and drops merge commits with any
-change made inside one), then `git push --force-with-lease`. Dependabot's commits in its own
+`git rebase --exec 'git commit --amend --no-edit --allow-empty -s --reset-author' <base>`
+for several, where `<base>` is the base commit the failed check prints (it resets the author
+of every commit it replays, and drops merge commits with any change made inside one), then
+`git push --force-with-lease`. Dependabot's commits in its own
 pull requests are exempt, and so is a merge commit that only joins its parents, as GitHub's
 "Update branch" makes. The organization's
 [CONTRIBUTING.md](https://github.com/distronode-corporation/.github/blob/main/CONTRIBUTING.md#sign-off-developer-certificate-of-origin)
