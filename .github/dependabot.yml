@@ -13,7 +13,7 @@ version: 2
 # `cooldown` holds a version update back until the release is a week old, so a compromised
 # publish that is yanked within days never reaches a pull request here. It matches the
 # 7-day rule in CONTRIBUTING.md. It does not delay SECURITY updates, which Dependabot opens
-# as soon as an advisory lands.
+# once a fixed version exists (an advisory can be published before its patched release).
 updates:
   - package-ecosystem: github-actions
     directory: /

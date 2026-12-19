@@ -85,8 +85,8 @@ per file, by the thresholds in `vitest.config.ts`. The rules that go with it:
   been published at least seven days before the pull request adds it. A compromised
   release is usually caught and pulled within days; the wait keeps it out of this tree.
   Dependabot applies the same 7-day cooldown to its routine version updates. A security
-  update is the exception: Dependabot opens it as soon as the advisory lands, and a person
-  reviews it like any other change.
+  update is the exception: Dependabot opens it without the wait, once a fixed version
+  exists, and a person reviews it like any other change.
 - **Overrides are for advisories.** `overrides.minimatch` holds eslint's and
   typescript-eslint's `minimatch` at 11.0.10, the first release with the fixes for
   GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 and GHSA-3924-r96c-gp9w (it
@@ -96,6 +96,11 @@ per file, by the thresholds in `vitest.config.ts`. The rules that go with it:
 - **Few, and permissive.** Prefer the standard library and the existing dependencies. Say in
   the pull request why a new dependency is worth its weight. Its licence must be on the
   allowlist in `.github/scripts/check-licenses.mjs`.
+
+Dependabot proposes npm and GitHub Actions updates weekly, and `dependency-review.yml` runs
+GitHub's dependency review on pull requests. Choosing, pinning and tracking a dependency follows
+the organization's
+[dependency policy](https://github.com/distronode-corporation/.github/blob/main/GOVERNANCE.md#dependencies).
 
 ## Releasing
 
@@ -115,9 +120,36 @@ never re-tagged: a bad one gets a new patch version.
 Conventional Commits are not required. What is required is that the message says **why**,
 not just what. The diff already says what.
 
-There is no Developer Certificate of Origin sign-off requirement. By opening a pull
-request you agree that your contribution is licensed under the Apache License, Version
-2.0, as section 5 of that licence describes.
+By opening a pull request you agree that your contribution is licensed under the Apache License,
+Version 2.0, as section 5 of that licence describes.
+
+Every commit carries a [Developer Certificate of Origin](https://developercertificate.org/)
+sign-off: a `Signed-off-by:` line that matches the commit author's name and email exactly,
+apart from letter case. A plain `git commit -s` writes one from your git `user.name` and
+`user.email`, so it matches when those are the author's; when they differ, the `dco` check
+fails. A commit someone else wrote needs their sign-off, not yours. It certifies that you wrote
+the change, or otherwise have the right to submit it under the project's licence. The `dco`
+check fails a pull request with a commit that lacks one; to fix your own commits, set
+`user.name` and `user.email` to yours and run
+`git commit --amend --no-edit --allow-empty -s --reset-author` for the last commit, when it is
+the only one without a sign-off, or, when every commit on the branch is yours and none is a
+merge, fix them all, where `<base>` is the base commit the failed check prints: run,
+if your clone is shallow (`git rev-parse --is-shallow-repository` prints `true`),
+`git fetch --unshallow <fork-url> <branch>` with your fork's URL and the pull request's branch,
+and go on only once the check above prints `false` (unshallowing from this repository cannot
+fetch commits that exist only in your fork), then
+`git fetch https://github.com/distronode-corporation/district-social.git <base>`, then
+`git rebase --reapply-cherry-picks --empty=keep --exec 'git commit --amend --no-edit --allow-empty -s --reset-author' <base>`
+(it keeps a commit even when its patch is already upstream, resets the author of every commit
+it replays, and drops merge commits with any change made inside one), then
+`git push --force-with-lease=<branch>:<head> <remote> HEAD:<branch>`, where `<remote>` is your
+fork's remote and `<head>` the head commit the failed check prints, so the push replaces only
+that commit whatever your local branch is called.
+Dependabot's commits in its own
+pull requests are exempt, and so is a merge commit that only joins its parents, as GitHub's
+"Update branch" makes. The organization's
+[CONTRIBUTING.md](https://github.com/distronode-corporation/.github/blob/main/CONTRIBUTING.md#sign-off-developer-certificate-of-origin)
+has the details.
 
 Keep pull requests focused: one change, with its tests and docs. Documentation moves with
 the code: a change in behaviour updates README.md, ARCHITECTURE.md, SECURITY-MODEL.md or
