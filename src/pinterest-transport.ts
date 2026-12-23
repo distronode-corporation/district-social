@@ -70,8 +70,8 @@ const POST_FACTS_CONCURRENCY = 10;
 /**
  * Pinterest's `image_base64` media source only declares two content types
  * (openapi.yaml `ContentType` enum: image/jpeg, image/png — no webp, no gif).
- * A mime type outside this map must fail loudly, not get silently re-encoded
- * or dropped.
+ * A mime type outside this map that reaches this transport must fail loudly,
+ * not get dropped: a host with a media fitter has converted it by then.
  */
 const CONTENT_TYPE_BY_MIME: Record<string, PinterestImageContentType> = {
   "image/jpeg": "image/jpeg",
@@ -97,6 +97,9 @@ function channelRules(): TransportChannelRules {
     // there was nothing to check these against beyond what specs.ts already
     // recorded as a guard rather than a contract.
     maxImageBytes: 20 * MB,
+    // The two types `collectImages` can send. Declared so that media-fit.ts
+    // converts any other still image instead of this transport refusing it.
+    imageFormats: Object.keys(CONTENT_TYPE_BY_MIME),
     maxVideoBytes: 2048 * MB,
     maxVideoSec: 900,
   };

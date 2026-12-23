@@ -32,6 +32,9 @@ in the version bump, before the tag.
   and the text went out as written. Each is escaped now. A
   hashtag at the start of a word stays one; one right after a bracket or a quote is plain text
   (#59).
+- **A WebP image is converted for Pinterest** where the host has a media fitter. The Pinterest transport sends JPEG and PNG
+  only but did not declare it, so the media fitter passed a WebP through and the pin failed at
+  publish, on every try (#60).
 
 ## [0.2.0] - 2026-12-07
 
