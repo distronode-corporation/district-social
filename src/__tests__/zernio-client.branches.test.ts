@@ -19,6 +19,7 @@ import {
   getPost,
   listRedditFlairs,
 } from "../zernio.js";
+import { isUnknownOutcome } from "../http/retry.js";
 
 function response(status: number, text: string, headers: Record<string, string> = {}): Response {
   return {
@@ -79,6 +80,47 @@ describe("empty and sparse answers", () => {
   it("unwraps a bare post that has no {post} envelope", async () => {
     fetchMock.mockResolvedValue(response(200, JSON.stringify({ _id: "zp_1", status: "published" })));
     await expect(getPost("zp_1")).resolves.toMatchObject({ _id: "zp_1" });
+  });
+});
+
+describe("⛔ a create whose answer cannot be read is an unknown outcome, never a refusal", () => {
+  // The post may be live. Read as a refusal, the publish ring would send it again.
+  const create = async () => (await createPost({ content: "x", platforms: [] }).catch((e: unknown) => e)) as ZernioError;
+
+  it("a 2xx that is not JSON", async () => {
+    fetchMock.mockResolvedValue(response(200, "<!DOCTYPE html><html>"));
+    const err = await create();
+    expect(err).toBeInstanceOf(ZernioError);
+    expect(err).toMatchObject({ status: 0, code: "NON_JSON_200" });
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it("a connection that drops while the body is read", async () => {
+    fetchMock.mockResolvedValue({ ...response(200, ""), text: () => Promise.reject(new TypeError("terminated")) });
+    const err = await create();
+    expect(err).toBeInstanceOf(ZernioError);
+    expect(err).toMatchObject({ status: 0, message: "terminated" });
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it("no answer at all, in the words every client uses", async () => {
+    fetchMock.mockRejectedValue(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    const err = await create();
+    expect(err.status).toBe(0);
+    expect(err.message).toMatch(/^Zernio POST \/posts: no response after \d+s /);
+    expect(isUnknownOutcome(err)).toBe(true);
+  });
+
+  it("but not a read with such an answer, which sent no post", async () => {
+    fetchMock.mockResolvedValue(response(200, "<!DOCTYPE html><html>"));
+    const err = (await listAccounts().catch((e: unknown) => e)) as ZernioError;
+    expect(err).toMatchObject({ status: 200, code: "NON_JSON_200" });
+    expect(isUnknownOutcome(err)).toBe(false);
+  });
+
+  it("while a refusal stays a refusal", async () => {
+    fetchMock.mockResolvedValue(response(400, "{}"));
+    expect(isUnknownOutcome(await create())).toBe(false);
   });
 });
 

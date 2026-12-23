@@ -226,6 +226,13 @@ describe("deletePost", () => {
     mockFetch(() => ({ status: 500, json: { error: "upstream" } }));
     await expect(zernioAggregator.deletePost("reddit", "zp_1~t3_abc")).rejects.toThrow(/upstream/);
   });
+
+  it("still throws when the host's token resolver fails, before any call", async () => {
+    mockFetch(() => ({ json: { success: true } }));
+    setZernioTokenResolver(() => Promise.reject(new Error("the stored key cannot be read")));
+    await expect(zernioAggregator.deletePost("reddit", "zp_1~t3_abc")).rejects.toThrow("the stored key cannot be read");
+    expect(calls).toEqual([]);
+  });
 });
 
 describe("postFacts", () => {

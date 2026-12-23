@@ -35,6 +35,11 @@ in the version bump, before the tag.
 - **A WebP image is converted for Pinterest** where the host has a media fitter. The Pinterest transport sends JPEG and PNG
   only but did not declare it, so the media fitter passed a WebP through and the pin failed at
   publish, on every try (#60).
+- **A Zernio create whose answer cannot be read is no longer sent again.** When Zernio
+  answered a create with a 2xx that is not JSON, or the connection dropped while the answer
+  was being read, the leg was taken for refused and went out again on the next tick, although
+  the first post may be live. Both now read as an unknown outcome, as they do for every other
+  client, so the leg is marked failed for the operator to check (#62).
 
 ## [0.2.0] - 2026-12-07
 
