@@ -322,13 +322,15 @@ describe("transport: video", () => {
 
   // The type decides whether the leg is tried again (publish.ts, publishLeg).
   it.each([
-    ["can recover when the image's upload failed just now", "1", false],
-    ["is final when image upload is off", "", true],
-  ])("a copy-less video beside an image %s", async (_label, flag, final) => {
+    ["can recover when the image's upload failed just now", "1", "https://127.0.0.1/c.png", false],
+    ["is final when image upload is off", "", "https://127.0.0.1/c.png", true],
+    ["is final when the image has no URL to upload from", "1", undefined, true],
+    ["is final when the image's URL is empty", "1", "", true],
+  ])("a copy-less video beside an image %s", async (_label, flag, url, final) => {
     vi.stubEnv("SOCIALMETA_REDDIT_MEDIA_UPLOAD", flag);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     fetchMock().mockRejectedValue(new Error("network down"));
-    const image = { ...video, path: "/tmp/c.png", type: "image", mimeType: "image/png", url: "https://127.0.0.1/c.png" } as MediaAsset; // refused by the fetcher, no lookup
+    const image = { ...video, path: "/tmp/c.png", type: "image", mimeType: "image/png", url } as MediaAsset; // 127.0.0.1 is refused by the fetcher, no lookup
     const err = await redditTransport.publishNow(input("", [video, image])).catch((e: unknown) => e);
     expect(String(err)).toMatch(/video posts are not supported by the direct Reddit transport/);
     expect(err instanceof PublishPreflightError).toBe(final);
