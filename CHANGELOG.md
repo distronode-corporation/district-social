@@ -27,6 +27,11 @@ in the version bump, before the tag.
   flagged, but Fix compared them with the platform's own limit of ten and changed nothing; the
   same held for file sizes. A media finding now carries its limit (`QAIssue.limit`). Fix also
   no longer removes an oversized image that will be re-encoded at publish time (#57).
+- **LinkedIn posts keep their brackets.** LinkedIn reads a post's text as its `little` text
+  format, in which `( ) [ ] { } < > @ # * _ ~ |` and the backslash are markup unless escaped,
+  and the text went out as written. Each is escaped now. A
+  hashtag at the start of a word stays one; one right after a bracket or a quote is plain text
+  (#59).
 
 ## [0.2.0] - 2026-12-07
 

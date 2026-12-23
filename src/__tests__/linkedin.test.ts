@@ -296,6 +296,26 @@ describe("linkedin client", () => {
       });
     });
 
+    it.each([
+      ["brackets", "Our assistant (in beta) answers [24/7]", "Our assistant \\(in beta\\) answers \\[24/7\\]"],
+      ["every reserved character", "\\ | { } @ [ ] ( ) < > # * _ ~", "\\\\ \\| \\{ \\} \\@ \\[ \\] \\( \\) \\< \\> \\# \\* \\_ \\~"],
+      ["text that looks like a mention", "@[Acme](urn:li:organization:1)", "\\@\\[Acme\\]\\(urn:li:organization:1\\)"],
+      ["a link with an underscore", "https://acme.test/a_b#c", "https://acme.test/a\\_b\\#c"],
+      ["hashtags, kept", "#AI for clinics\n#Santé #24h", "#AI for clinics\n#Santé #24h"],
+      ["a hashtag with an underscore", "See #voice_ai (new)", "See {hashtag|\\#|voice\\_ai} \\(new\\)"],
+      ["a # that starts no hashtag", "C# and (#1)", "C\\# and \\(\\#1\\)"],
+      ["plain text, untouched", "5% off: it's \"live\", 100 & up!", "5% off: it's \"live\", 100 & up!"],
+    ])("sends commentary in LinkedIn's little text format: %s", async (_name, text, sent) => {
+      (fetch as unknown as Mock)
+        .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY))
+        .mockResolvedValueOnce(emptyResponse(201, { "x-restli-id": "urn:li:share:1" }));
+
+      await createPost({ commentary: text });
+
+      const [, init] = (fetch as unknown as Mock).mock.calls[1] as [string, RequestInit];
+      expect((JSON.parse(init.body as string) as { commentary: string }).commentary).toBe(sent);
+    });
+
     it("attaches content.media with altText when an image is given", async () => {
       (fetch as unknown as Mock)
         .mockResolvedValueOnce(jsonResponse(200, ORG_ACL_BODY))
