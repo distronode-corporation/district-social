@@ -1592,15 +1592,15 @@ describe("first comment", () => {
   });
 
   it("refuses an animated GIF on a platform that takes JPEG only, before any call", async () => {
-    const send = (platform: "instagram" | "facebook") =>
+    const send = (platform: "instagram" | "facebook", mimeType = "image/gif") =>
       zernioAggregator.publishNow(platform, {
         render: { platform, content: "x", mediaIndices: [0] },
-        media: [{ type: "gif", mimeType: "image/gif", path: "/tmp/loop.gif", url: "https://cdn.example/loop.gif", size: 1 }],
+        media: [{ type: "gif", mimeType, path: "/tmp/loop.gif", url: "https://cdn.example/loop.gif", size: 1 }],
         draftId: "d",
         destination: {},
       } as never);
     await expect(send("instagram")).rejects.toThrow(/instagram does not accept animated GIFs/);
-    await expect(send("instagram")).rejects.toThrow(PublishPreflightError);
+    await expect(send("instagram", "image/jpeg")).rejects.toThrow(PublishPreflightError);
     expect(calls).toEqual([]);
     // Facebook has no such list, so its GIF goes on to the account lookup.
     mockFetch(() => ({ json: { accounts: [] } }));

@@ -463,10 +463,9 @@ export const zernioAggregator: Aggregator = {
 
   async publishNow(platform: Platform, input: DirectPublishInput): Promise<DirectPublishResult> {
     const content = bodyFor(platform, input.render);
-    // The media fitter leaves an animated GIF as it is, so one can reach a platform whose
-    // formats leave it out. Refused here, as the direct transports do, before any call.
-    const formats = RULES[platform]?.imageFormats;
-    if (formats && input.media.some((m) => m.type === "gif" && !formats.includes(m.mimeType))) {
+    // The media fitter leaves an animated GIF as it is, so one can reach a platform with a list
+    // of still formats. Refused here, as the direct transports do, before any call.
+    if (RULES[platform]?.imageFormats && input.media.some((m) => m.type === "gif")) {
       throw new PublishPreflightError(
         `${platform} does not accept animated GIFs. Remove it, attach a still image, or drop ${platform} from the targets.`,
       );
