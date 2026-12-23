@@ -18,6 +18,16 @@ in the version bump, before the tag.
   named one, and the response-shape tests build their bigint values with `BigInt()` instead of
   bigint literals, so the sources also compile for an ES2017 target. No behaviour change.
 
+### Fixed
+
+- **QA holds an image to the limit of the route that sends it.** With no media fitter wired,
+  a 6 MB image for Facebook through Zernio passed QA against Facebook's own 10 MB and was
+  then refused at Zernio's 4 MB. QA now uses the route's limit, as it does for video (#56).
+- **Fix trims media to the limit QA reported.** Three images on a route that sends one were
+  flagged, but Fix compared them with the platform's own limit of ten and changed nothing; the
+  same held for file sizes. A media finding now carries its limit (`QAIssue.limit`). Fix also
+  no longer removes an oversized image that will be re-encoded at publish time (#57).
+
 ## [0.2.0] - 2026-12-07
 
 0.2.0 brings in the engine work done since 0.1.0 in the codebase it was extracted from: Stories

@@ -24,7 +24,7 @@
 import { NO_BRAND, editorRole, type BrandContext } from "./brand-context.js";
 import { modelStamp } from "./claude.js";
 import { claudeLlm } from "./ports.js";
-import { deterministicChecks, isTextFixable, MECHANICAL_FIX_CODES } from "./qa.js";
+import { deterministicChecks, isTextFixable, MECHANICAL_FIX_CODES, willBeReencoded } from "./qa.js";
 import {
   countHashtags,
   dropBodyLink,
@@ -78,8 +78,9 @@ export function applyMechanicalFixes(draft: Draft, issues: QAIssue[]): Mechanica
   const changed = new Set<Platform>();
   const applied: string[] = [];
   const codesByPlatform = new Map<Platform, Set<string>>();
+  const limits = new Map<string, number>();
   for (const issue of issues) {
-    if (!MECHANICAL_FIX_CODES.has(issue.code)) continue;
+    if (!MECHANICAL_FIX_CODES.has(issue.code) || willBeReencoded(issue)) continue;
     // A platform-less mechanical issue applies to every render (only the
     // em-dash rule can currently produce one).
     const targets = issue.platform ? [issue.platform] : draft.renders.map((r) => r.platform);
@@ -87,6 +88,7 @@ export function applyMechanicalFixes(draft: Draft, issues: QAIssue[]): Mechanica
       const set = codesByPlatform.get(p) ?? new Set<string>();
       set.add(issue.code);
       codesByPlatform.set(p, set);
+      if (issue.limit !== undefined) limits.set(`${p}:${issue.code}`, issue.limit);
     }
   }
   if (codesByPlatform.size === 0) return { changed: [], applied: [] };
@@ -98,6 +100,9 @@ export function applyMechanicalFixes(draft: Draft, issues: QAIssue[]): Mechanica
     if (!spec) continue;
     const before = JSON.stringify(render);
     const name = spec.displayName;
+    // Trim to the limit QA measured against, which is the routed transport's
+    // where it has one. SPECS only for a report stored before issues carried it.
+    const limitFor = (code: string) => limits.get(`${render.platform}:${code}`);
 
     if (codes.has("brand-em-dash")) {
       render.content = stripEmDashes(render.content);
@@ -186,19 +191,20 @@ export function applyMechanicalFixes(draft: Draft, issues: QAIssue[]): Mechanica
         applied.push(`${name}: dropped the mismatched attachments (${name} cannot mix images and video)`);
       }
     }
-    if (codes.has("too-many-images") && spec.maxImages) {
+    const imageCap = limitFor("too-many-images") ?? spec.maxImages;
+    if (codes.has("too-many-images") && imageCap) {
       const images = render.mediaIndices.filter((i) => {
         const m = draft.source.media[i];
         return m && (m.type === "image" || m.type === "gif");
       });
-      if (images.length > spec.maxImages) {
-        const keep = new Set(images.slice(0, spec.maxImages));
+      if (images.length > imageCap) {
+        const keep = new Set(images.slice(0, imageCap));
         render.mediaIndices = render.mediaIndices.filter((i) => {
           const m = draft.source.media[i];
           const isImage = m && (m.type === "image" || m.type === "gif");
           return !isImage || keep.has(i);
         });
-        applied.push(`${name}: trimmed to the ${spec.maxImages}-image maximum`);
+        applied.push(`${name}: trimmed to the ${imageCap}-image maximum`);
       }
     }
     // Several crops of one generated card on a single render. Deterministic by
@@ -217,12 +223,16 @@ export function applyMechanicalFixes(draft: Draft, issues: QAIssue[]): Mechanica
     // publishable-as-nothing. This is exactly the by-hand fix (remove the too-
     // big image from Bluesky) that prompted the rule.
     if ((codes.has("image-too-large") || codes.has("video-too-large")) && !spec.requiresMedia) {
+      // Only the kind that failed: an oversized image beside a failing video may be one that
+      // is re-encoded at publish, which QA only warned about.
+      const imageBytes = codes.has("image-too-large") ? (limitFor("image-too-large") ?? spec.maxImageBytes) : undefined;
+      const videoBytes = codes.has("video-too-large") ? (limitFor("video-too-large") ?? spec.maxVideoBytes) : undefined;
       const fits = (i: number): boolean => {
         const m = draft.source.media[i];
         if (!m) return false;
         const isImage = m.type === "image" || m.type === "gif";
-        if (isImage && spec.maxImageBytes && m.size > spec.maxImageBytes) return false;
-        if (m.type === "video" && spec.maxVideoBytes && m.size > spec.maxVideoBytes) return false;
+        if (isImage && imageBytes && m.size > imageBytes) return false;
+        if (m.type === "video" && videoBytes && m.size > videoBytes) return false;
         return true;
       };
       const kept = render.mediaIndices.filter(fits);

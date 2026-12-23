@@ -11,6 +11,7 @@ vi.mock("../claude.js", async (importOriginal) => ({
 
 import { NO_BRAND, type BrandContext } from "../brand-context.js";
 import { genJson, ModelRefusedError } from "../claude.js";
+import { setMediaFitter } from "../media-fit.js";
 import { invalidateConnectedAccounts } from "../publish.js";
 import { registerTransport, resetTransports } from "../transport.js";
 import type { DirectTransport, TransportChannelRules } from "../transport.js";
@@ -1595,6 +1596,42 @@ describe("placeholder and wrong-subreddit gates", () => {
  * aggregator-routed platform is measured against the AGGREGATOR's ceiling — the
  * one the post will actually meet.
  */
+describe("the image size gate sources its ceiling from the routed transport", () => {
+  const MB = 1024 * 1024;
+  const routed: ReadonlyMap<Platform, TransportChannelRules> = new Map<Platform, TransportChannelRules>([
+    ["facebook", { maxLength: 5000, countMode: "utf16", maxImageBytes: 4 * MB }],
+    ["linkedin", { maxLength: 3000, countMode: "utf16", maxImageBytes: 5 * MB }],
+  ]);
+  const check = (platform: Platform, size: number, rules?: ReadonlyMap<Platform, TransportChannelRules>) =>
+    deterministicChecks(
+      draftWith([render({ platform, content: "Photo", mediaIndices: [0] })], [image({ size, path: "/tmp/photo.jpg" })]),
+      null,
+      rules,
+    ).find((i) => i.code === "image-too-large");
+
+  afterEach(() => {
+    setMediaFitter(null);
+  });
+
+  it("fails an image over the route's limit though the platform itself would take it", () => {
+    expect(check("facebook", 6 * MB)).toBeUndefined();
+    expect(check("facebook", 6 * MB, routed)).toMatchObject({ severity: "fail", limit: 4 * MB, message: "image photo.jpg is 6.0MB (max 4MB on Facebook)" });
+    expect(check("facebook", 4 * MB, routed)).toBeUndefined();
+  });
+
+  it("reads the route's limit where SPECS has none", () => {
+    expect(check("linkedin", 6 * MB)).toBeUndefined();
+    expect(check("linkedin", 6 * MB, routed)).toMatchObject({ severity: "fail", limit: 5 * MB });
+  });
+
+  it("only warns where a fitter will bring it under the route's limit", () => {
+    setMediaFitter((req) => Promise.resolve(req.asset));
+    const issue = check("facebook", 6 * MB, routed);
+    expect(issue).toMatchObject({ severity: "warn", limit: 4 * MB });
+    expect(issue!.message).toContain("over Facebook's 4MB limit; it will be re-encoded at publish time");
+  });
+});
+
 describe("video gates source their ceiling from the routed transport", () => {
   /** twitter's SPECS are 1200s / 8GB (post video, since 2026-09-17); these are deliberately tighter. */
   function tighterThanSpecs(): ReadonlyMap<Platform, TransportChannelRules> {

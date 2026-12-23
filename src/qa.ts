@@ -517,6 +517,7 @@ export function deterministicChecks(
           transportImages && s.maxImages && transportImages < s.maxImages
             ? `${imgs.length} images, but the direct ${s.displayName} transport publishes at most ${transportImages} per post (${s.displayName} itself allows ${s.maxImages}; multi-image was never built)`
             : `${imgs.length} images (max ${imageCap})`,
+        limit: imageCap,
       });
     }
     // A generated card set is crops of ONE design; attaching several to a single
@@ -577,7 +578,11 @@ export function deterministicChecks(
         }
       }
     }
-    if (s.maxImageBytes) {
+    // The routed limit first, as for every other media gate: a route is often
+    // stricter than the platform, and with no fitter nothing else would say so.
+    const fitterLimit = fittingRules.get(p)?.maxImageBytes;
+    const imageByteCap = fitterLimit ?? s.maxImageBytes;
+    if (imageByteCap) {
       /**
        * ⚠️ THE ONE PLACE THIS GATE IS ALLOWED TO SOFTEN, and only when
        * something downstream will genuinely fix the problem.
@@ -631,17 +636,17 @@ export function deterministicChecks(
        * first place. Asking the route is the honest question: soften only if
        * the thing that would do the work knows the limit it is working to.
        */
-      const fitterLimit = fittingRules.get(p)?.maxImageBytes;
       const willBeFitted = hasMediaFitter() && Boolean(fitterLimit);
       for (const m of imgs) {
-        if (m!.size > s.maxImageBytes) {
+        if (m!.size > imageByteCap) {
           issues.push({
             severity: willBeFitted ? "warn" : "fail",
             platform: p,
             code: "image-too-large",
             message: willBeFitted
-              ? `image ${m!.path.split("/").pop()} is ${(m!.size / 1048576).toFixed(1)}MB, over ${s.displayName}'s ${(s.maxImageBytes / 1048576).toFixed(0)}MB limit; it will be re-encoded at publish time`
-              : `image ${m!.path.split("/").pop()} is ${(m!.size / 1048576).toFixed(1)}MB (max ${(s.maxImageBytes / 1048576).toFixed(0)}MB on ${s.displayName})`,
+              ? `image ${m!.path.split("/").pop()} is ${(m!.size / 1048576).toFixed(1)}MB, over ${s.displayName}'s ${(imageByteCap / 1048576).toFixed(0)}MB limit; it will be re-encoded at publish time`
+              : `image ${m!.path.split("/").pop()} is ${(m!.size / 1048576).toFixed(1)}MB (max ${(imageByteCap / 1048576).toFixed(0)}MB on ${s.displayName})`,
+            limit: imageByteCap,
           });
         }
       }
@@ -665,6 +670,7 @@ export function deterministicChecks(
               transportVideoBytes && s.maxVideoBytes && transportVideoBytes < s.maxVideoBytes
                 ? `video ${v!.path.split("/").pop()} is ${(v!.size / 1048576).toFixed(0)}MB, but the ${s.displayName} transport publishing this post accepts at most ${(transportVideoBytes / 1048576).toFixed(0)}MB (${s.displayName} itself allows ${(s.maxVideoBytes / 1048576).toFixed(0)}MB)`
                 : `video ${v!.path.split("/").pop()} is ${(v!.size / 1048576).toFixed(0)}MB (max ${(videoByteCap / 1048576).toFixed(0)}MB on ${s.displayName})`,
+            limit: videoByteCap,
           });
         }
       }
@@ -1407,6 +1413,14 @@ export const MECHANICAL_FIX_CODES = new Set([
 ]);
 
 /**
+ * An oversized image QA only warns about is re-encoded at publish time. There is
+ * nothing to fix, and the fix pass would drop an image that is going to be sent.
+ */
+export function willBeReencoded(issue: QAIssue): boolean {
+  return issue.code === "image-too-large" && issue.severity === "warn";
+}
+
+/**
  * Whether the fix pass can resolve an issue mechanically (as opposed to by a
  * rewrite). Most mechanical codes always can; the file-size codes are special,
  * because the only automatic remedy is to DROP the offending asset, which is
@@ -1416,6 +1430,7 @@ export const MECHANICAL_FIX_CODES = new Set([
  */
 export function isMechanicallyFixable(issue: QAIssue): boolean {
   if (!MECHANICAL_FIX_CODES.has(issue.code) || linkStuckInBody(issue)) return false;
+  if (willBeReencoded(issue)) return false;
   if (issue.code === "image-too-large" || issue.code === "video-too-large") {
     const s = issue.platform ? SPECS[issue.platform] : undefined;
     return !!s && !s.requiresMedia;
