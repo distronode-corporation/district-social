@@ -216,9 +216,9 @@ describe("pinterest transport", () => {
     });
 
     it("throws when no attached media resolves to a sendable image", async () => {
-      await expect(pinterestTransport.publishNow(input({ media: [] }))).rejects.toThrow(
-        /needs at least one image/,
-      );
+      const err = await pinterestTransport.publishNow(input({ media: [] })).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PublishPreflightError);
+      expect(String(err)).toMatch(/needs at least one image/);
       expect(createPinMock).not.toHaveBeenCalled();
     });
 

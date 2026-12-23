@@ -48,6 +48,7 @@ import {
   uploadMediaAsset,
   type RedditPostKind,
 } from "./reddit.js";
+import { PublishPreflightError } from "./publish.js";
 import { normalizeSubreddit } from "./specs.js";
 import type {
   DirectConnectStatus,
@@ -227,7 +228,7 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
     // source this transport can read. Reddit itself requires a title on
     // every submission kind, so refusing here matches a real vendor
     // constraint, not an invented one.
-    throw new Error(
+    throw new PublishPreflightError(
       "reddit: a submission needs a title, and none was set on the render (Reddit's own POST /api/submit " +
         'requires "title" on every kind of post; destination.title is not populated for reddit renders today).',
     );
@@ -253,7 +254,11 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
     // A video with no copy IS the post, so dropping it to a bare link or an empty
     // self post would publish something nobody wrote. Reddit's video submit needs
     // a poster-frame upload plus the websocket handshake, and is not built.
-    throw new Error(
+    // Beside an image, with image upload enabled, this can be temporary: the
+    // image's upload failed just now, and may work on the next attempt.
+    const mayRecover = redditMediaUploadEnabled() && media.some((m) => m.type === "image");
+    const Refusal = mayRecover ? Error : PublishPreflightError;
+    throw new Refusal(
       "reddit: video posts are not supported by the direct Reddit transport. Add copy to publish a self post " +
         "(the video is then left out, with a warning), or attach an image instead.",
     );

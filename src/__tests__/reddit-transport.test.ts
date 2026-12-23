@@ -36,6 +36,7 @@ import {
   getPostStats,
 } from "../reddit.js";
 import { redditTransport } from "../reddit-transport.js";
+import { PublishPreflightError } from "../publish.js";
 import type { DirectPublishInput, PublishDestination } from "../transport.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 
@@ -222,9 +223,9 @@ describe("reddit transport", () => {
     });
 
     it("throws before calling the vendor when no title is set", async () => {
-      await expect(
-        redditTransport.publishNow(input({ render: render({ title: undefined }) })),
-      ).rejects.toThrow(/needs a title/);
+      const err = await redditTransport.publishNow(input({ render: render({ title: undefined }) })).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PublishPreflightError);
+      expect(String(err)).toMatch(/needs a title/);
       expect(submitPostMock).not.toHaveBeenCalled();
     });
 

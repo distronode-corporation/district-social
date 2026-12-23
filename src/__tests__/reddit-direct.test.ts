@@ -7,6 +7,7 @@ import { setEngineDeployment } from "../settings.js";
 import { FIXTURE_REDDIT_USER_AGENT } from "./helpers/fixtures.js";
 import { RedditApiError, RedditError, redditUserAgent, setRedditTokenResolver, submitPost, getMe } from "../reddit.js";
 import { redditTransport } from "../reddit-transport.js";
+import { PublishPreflightError } from "../publish.js";
 import { isRejection, isUnknownOutcome, retryAfterMs } from "../retry.js";
 import type { MediaAsset, PlatformRender } from "../types.js";
 import type { DirectPublishInput, PublishDestination } from "../transport.js";
@@ -87,6 +88,7 @@ beforeEach(() => {
 afterEach(() => {
   setRedditTokenResolver(null);
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -312,10 +314,24 @@ describe("transport: video", () => {
   const video = { path: "/tmp/v.mp4", type: "video", mimeType: "video/mp4", size: 10, url: "https://cdn.example.com/v.mp4" } as MediaAsset;
 
   it("refuses a copy-less video post with a clear message, before any vendor call", async () => {
-    await expect(redditTransport.publishNow(input("  ", [video], "https://example.com"))).rejects.toThrow(
-      /video posts are not supported by the direct Reddit transport/,
-    );
+    const err = await redditTransport.publishNow(input("  ", [video], "https://example.com")).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PublishPreflightError);
+    expect(String(err)).toMatch(/video posts are not supported by the direct Reddit transport/);
     expect(fetchMock()).not.toHaveBeenCalled();
+  });
+
+  // The type decides whether the leg is tried again (publish.ts, publishLeg).
+  it.each([
+    ["can recover when the image's upload failed just now", "1", false],
+    ["is final when image upload is off", "", true],
+  ])("a copy-less video beside an image %s", async (_label, flag, final) => {
+    vi.stubEnv("SOCIALMETA_REDDIT_MEDIA_UPLOAD", flag);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchMock().mockRejectedValue(new Error("network down"));
+    const image = { ...video, path: "/tmp/c.png", type: "image", mimeType: "image/png", url: "https://127.0.0.1/c.png" } as MediaAsset; // refused by the fetcher, no lookup
+    const err = await redditTransport.publishNow(input("", [video, image])).catch((e: unknown) => e);
+    expect(String(err)).toMatch(/video posts are not supported by the direct Reddit transport/);
+    expect(err instanceof PublishPreflightError).toBe(final);
   });
 
   it("publishes copy with a video as a self post, dropping the video loudly", async () => {

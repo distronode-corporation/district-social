@@ -249,7 +249,7 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
 
   const images = await collectImages(media);
   if (!images.length) {
-    throw new Error(
+    throw new PublishPreflightError(
       "pinterest: a pin needs at least one image (Pinterest requires media on every pin) and none of the attached media resolved to a fetchable image",
     );
   }

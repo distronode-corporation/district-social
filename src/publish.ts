@@ -661,6 +661,8 @@ export interface PublishResult {
  * ⛔ For one leg of a publish it means that sending the same draft again is refused again. A
  * host that releases scheduled legs itself has to mark a leg `failed` when `publishNow` or
  * `preflight` throws this at release time, as publishLeg does, and not try it on every tick.
+ * A transport throws it only for what another try cannot change, never for a vendor or network
+ * that is down.
  */
 export class PublishPreflightError extends Error {
   constructor(message: string) {
@@ -743,6 +745,11 @@ export function unknownOutcomeError(platform: Platform, reason: string): string 
     `${platform}: outcome unknown, the post may already be live (${reason}). ` +
     `It was not retried, to avoid a duplicate. Check ${platform}, and use Retry only if the post is not there.`
   );
+}
+
+/** Whether a leg is `failed`: nothing sends it again but the operator's Retry. */
+function isFailed({ entry }: LegOutcome): boolean {
+  return entry.kind !== "legacy" && entry.state === "failed";
 }
 
 /** The assets a render selects, in its order. */
@@ -982,9 +989,10 @@ async function runPublish(
    *
    * ⛔ THE SEED IS THE FAILURE BEHAVIOUR, NOT A PLACEHOLDER. Every leg starts as
    * the `pending` entry it would become if its send never happened, so a leg
-   * that is skipped, that throws, or whose whole group dies is already recorded
-   * as retryable by the 15-minute ring. There is no state in which a leg is both
-   * un-sent and forgotten, and no path that can leave a hole in this array —
+   * that is skipped or whose whole group dies is already recorded as retryable by
+   * the 15-minute ring, as is one the vendor rejected (publishLeg marks the rest
+   * `failed`). There is no state in which a leg is both un-sent and forgotten, and
+   * no path that can leave a hole in this array —
    * which is what lets the legs run concurrently and still be reassembled in the
    * order the operator's renders were in.
    *
@@ -1065,11 +1073,13 @@ async function runPublish(
   // and FIRST: publish-due's settleLegError clears lastError only when it
   // starts with the platform that just went live, and this drop is permanent
   // (the terminal guard refuses a second publish), so a sent leg recovering
-  // later must not wipe the only record of it.
+  // later must not wipe the only record of it. The reason of a `failed` leg comes
+  // before those of `pending` ones for the same: the ring never tries it again.
+  const failedFirst = [...outcomes].sort((a, b) => Number(isFailed(b)) - Number(isFailed(a)));
   const errors = [
     // Non-null: every platform absent from the map has a reason (ConnectedSweep).
     ...skipped.map((p) => `${p}: not connected at publish time (${notConnected.get(p)!}), so it was not sent`),
-    ...outcomes.flatMap((o) => [...(o.error ? [o.error] : []), ...(o.warnings ?? [])]),
+    ...failedFirst.flatMap((o) => [...(o.error ? [o.error] : []), ...(o.warnings ?? [])]),
   ];
   const threads = outcomes.flatMap((o) => (o.thread ? [o.thread] : []));
 

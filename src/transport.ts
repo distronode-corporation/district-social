@@ -644,7 +644,9 @@ export interface DirectTransport {
    * A refusal only THIS ROUTE makes, known from the render and the media it selects,
    * before any send (a Zernio-routed leg's first comment folded into a body over
    * Zernio's cap, or a GIF for Instagram). `media` is optional so that a caller with
-   * only the render can still ask about the rest. Throws PublishPreflightError; returns nothing when the leg can go.
+   * only the render can still ask about the rest. It may be the assets before the media
+   * fitter ran, so refuse only what fitting cannot repair: an animated GIF, not a size or
+   * a still image's format. Throws PublishPreflightError; returns nothing when the leg can go.
    * publish.ts runs it with the other per-leg refusals: on the scheduled path,
    * so the operator reads it at schedule time rather than when the release
    * ring tries the leg, and in publishLeg before anything is dispatched.

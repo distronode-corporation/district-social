@@ -38,10 +38,11 @@ in the version bump, before the tag.
   Instagram through Zernio, which takes JPEG only, now refuses one by name, when the post is
   scheduled as well.
 - **A post this package refuses to send fails once.** A leg stopped by its own checks on
-  "publish now" (a missing Pinterest board, a GIF for Instagram) was left pending, so a host
+  "publish now" (a missing Pinterest board, an animated GIF for Instagram) was left pending, so a host
   that releases pending legs tried it again on every run, for ever. It is now marked failed,
-  with the reason. A host with its own release job should do the same for a
-  `PublishPreflightError`.
+  with the reason first in `lastError`. A host with its own release job should do the same for a
+  `PublishPreflightError`, and a transport of your own should throw that error only for what
+  another try cannot change.
 - **A Zernio create whose answer cannot be read is no longer sent again.** When Zernio
   answered a create with a 2xx that is not JSON, or the connection dropped while the answer
   was being read, the leg was taken for refused and went out again on the next tick, although

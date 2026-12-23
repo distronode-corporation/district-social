@@ -122,8 +122,8 @@ async function uploadImage(asset: MediaAsset): Promise<{ id: string; altText?: s
  * was never built. A leg that carries video must be refused with a clear,
  * NAMED reason before any network call happens, as a PublishPreflightError —
  * publish.ts's per-leg loop around transport.publishNow() already isolates
- * one platform's failure from the others (a thrown error there becomes a
- * `pending` entry plus a message, and the loop moves on), so refusing loudly
+ * one platform's failure from the others (this one becomes a
+ * `failed` entry plus a message, and the loop moves on), so refusing loudly
  * here is what keeps the rest of a multi-platform publish going rather than
  * silently dropping the video and posting text-only.
  */
@@ -163,7 +163,7 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
    *
    * Matches assertSinglePhotoOnly in facebook-transport.ts, which had the same
    * one-image client limit and already refused loudly. publish.ts isolates a
-   * thrown leg (it becomes `pending` plus a message and the loop moves on), so
+   * thrown leg (this one becomes `failed` plus a message and the loop moves on), so
    * refusing here still lets the other platforms in the publish go out.
    *
    * ⚠️ MAX_IMAGES is a CLIENT limit, not LinkedIn's — LinkedIn itself takes up

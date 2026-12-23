@@ -503,6 +503,20 @@ describe("publishing to an aggregator-routed platform", () => {
       expect(preflight.mock.calls.map(([, , media]) => media!.map((m) => m.path))).toEqual([["/tmp/b.gif"], ["/tmp/b.gif"]]);
     });
 
+    it("puts the reason of a failed leg before that of one the ring will try again", async () => {
+      publishNow.mockRejectedValueOnce(new Error("rejected"));
+      aggPublish.mockRejectedValueOnce(new PublishPreflightError("no title"));
+      const d = redditDraft();
+      d.targets = ["bluesky", "reddit"];
+      d.renders.unshift(render({ platform: "bluesky" }));
+
+      await publishDraft(d, { now: true });
+
+      expect(d.providerPostId).toBe("bluesky:pending,via:zernio:reddit:failed");
+      expect(d.lastError).toBe("reddit: no title | bluesky: rejected");
+      expect(d.status).toBe("scheduled");
+    });
+
     it("⛔ now => what the route refuses only while sending fails the leg too, once", async () => {
       aggPublish.mockRejectedValueOnce(new PublishPreflightError("animated GIFs are not supported"));
       const d = redditDraft();

@@ -305,7 +305,7 @@ export function isAiGeneratedAsset(asset: MediaAsset): boolean {
  */
 function assertNoGif(media: MediaAsset[]): void {
   if (media.some((m) => m.type === "gif")) {
-    throw new Error(
+    throw new PublishPreflightError(
       "instagram: animated GIFs are not supported by the Content Publishing API (image_url accepts JPEG only, " +
         "per Meta's image requirements doc). Attach a static JPEG instead, or drop Instagram from this leg's targets.",
     );
@@ -670,7 +670,7 @@ async function publishNow(input: DirectPublishInput): Promise<DirectPublishResul
   } else {
     const images = collectImages(media);
     if (!images.length) {
-      throw new Error(
+      throw new PublishPreflightError(
         "instagram: a post needs at least one image (Instagram requires media on every post) and none of the " +
           "attached media resolved to a sendable JPEG",
       );
