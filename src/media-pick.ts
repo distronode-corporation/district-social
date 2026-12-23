@@ -70,8 +70,9 @@ export function isGeneratedCardSet(media: MediaAsset[]): boolean {
  * (qa.ts's `video-required` and `video-unsupported` checks say so) while
  * selecting nothing is a silent text-only post.
  */
-function eligibleIndices(platform: Platform, media: MediaAsset[]): number[] {
-  const all = media.map((_, i) => i);
+function eligibleIndices(platform: Platform, media: MediaAsset[], among?: number[]): number[] {
+  const own = (among ?? []).filter((i) => media[i]);
+  const all = own.length > 0 ? own : media.map((_, i) => i);
   const wantsVideo = SPECS[platform]?.publishesVideo === true;
   const matching = all.filter((i) => (media[i]!.type === "video") === wantsVideo);
   return matching.length > 0 ? matching : all;
@@ -131,10 +132,12 @@ export function routeModelMediaIndices(
  *
  * Assets with no usable dimensions are treated as square rather than skipped —
  * missing metadata should not make a platform publish text-only.
+ *
+ * `among` limits the choice to those indices, where any of them exists.
  */
-export function pickMediaForPlatform(platform: Platform, media: MediaAsset[]): number[] {
+export function pickMediaForPlatform(platform: Platform, media: MediaAsset[], among?: number[]): number[] {
   if (!media.length) return [];
-  const candidates = eligibleIndices(platform, media);
+  const candidates = eligibleIndices(platform, media, among);
   const preferred = PREFERRED_RATIO[platform] ?? SQUARE_RATIO;
   let bestIndex = candidates[0]!;
   let bestDelta = Infinity;
@@ -154,7 +157,8 @@ export function pickMediaForPlatform(platform: Platform, media: MediaAsset[]): n
 
 /**
  * Shrink any multi-card selection on a card-set draft down to the single
- * best-fitting card. Returns the platforms whose selection changed.
+ * best-fitting card in it. Returns the platforms whose selection changed. A card
+ * outside the selection is not picked: it can be one the size fix removed.
  *
  * Deliberately touches ONLY selections larger than one: an EMPTY selection can
  * be the oversized-image fix dropping the asset from a platform that publishes
@@ -170,7 +174,7 @@ export function normalizeCardMediaIndices(
   const changed: Platform[] = [];
   for (const r of renders) {
     if (r.mediaIndices.length <= 1) continue;
-    r.mediaIndices = pickMediaForPlatform(r.platform, media);
+    r.mediaIndices = pickMediaForPlatform(r.platform, media, r.mediaIndices);
     changed.push(r.platform);
   }
   return changed;

@@ -1591,6 +1591,23 @@ describe("first comment", () => {
     expect(calls).toEqual([]);
   });
 
+  it("refuses an animated GIF on a platform that takes JPEG only, before any call", async () => {
+    const send = (platform: "instagram" | "facebook") =>
+      zernioAggregator.publishNow(platform, {
+        render: { platform, content: "x", mediaIndices: [0] },
+        media: [{ type: "gif", mimeType: "image/gif", path: "/tmp/loop.gif", url: "https://cdn.example/loop.gif", size: 1 }],
+        draftId: "d",
+        destination: {},
+      } as never);
+    await expect(send("instagram")).rejects.toThrow(/instagram does not accept animated GIFs/);
+    await expect(send("instagram")).rejects.toThrow(PublishPreflightError);
+    expect(calls).toEqual([]);
+    // Facebook has no such list, so its GIF goes on to the account lookup.
+    mockFetch(() => ({ json: { accounts: [] } }));
+    await expect(send("facebook")).rejects.not.toThrow(/animated GIFs/);
+    expect(calls).toHaveLength(1);
+  });
+
   it("refuses a Story render, which this route would post as a feed post, before any call", async () => {
     const story = { platform: "instagram" as const, content: "x", mediaIndices: [0], format: "story" as const };
     expect(() => zernioAggregator.preflight!("instagram", story)).toThrow(PublishPreflightError);

@@ -201,6 +201,15 @@ describe("normalizeCardMediaIndices", () => {
     expect(renders[1]!.mediaIndices).toEqual([2]);
   });
 
+  it("picks only among the selected cards, and among all when none of the indices exists", () => {
+    const renders = [
+      { platform: "twitter" as Platform, mediaIndices: [1, 2] },
+      { platform: "twitter" as Platform, mediaIndices: [7, 8] },
+    ];
+    normalizeCardMediaIndices(CARD_SET, renders);
+    expect(renders.map((r) => r.mediaIndices)).toEqual([[1], [0]]);
+  });
+
   it("never touches operator media, however many are attached", () => {
     const operator = [card("a.jpg", 800, 600), card("b.jpg", 800, 600), card("c.jpg", 800, 600)];
     const renders = [{ platform: "instagram" as Platform, mediaIndices: [0, 1, 2] }];

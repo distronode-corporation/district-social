@@ -34,7 +34,8 @@ in the version bump, before the tag.
 - **A WebP image is converted for Pinterest** where the host has a media fitter. The
   Pinterest transport sends JPEG and PNG only but did not declare it, so the media fitter
   passed a WebP through and the pin failed at publish, on every try (#60). An animated GIF is
-  not converted for its format, on any platform, since that would publish a still of it.
+  not converted for its format, on any platform, since that would publish a still of it;
+  Instagram through Zernio, which takes JPEG only, now refuses one by name.
 - **A Zernio create whose answer cannot be read is no longer sent again.** When Zernio
   answered a create with a 2xx that is not JSON, or the connection dropped while the answer
   was being read, the leg was taken for refused and went out again on the next tick, although

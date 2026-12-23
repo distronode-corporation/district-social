@@ -122,7 +122,7 @@ describe("⛔ a create whose answer cannot be read is an unknown outcome, never 
     fetchMock.mockResolvedValue({ ...response(429, "", { "retry-after": "7" }), text: () => Promise.reject(new TypeError("terminated")) });
     const err = await create();
     expect(err).toMatchObject({ status: 429, message: "terminated" });
-    expect(err.retryAfter).toBeDefined();
+    expect(err.retryAfter).toBe("7");
     expect(isUnknownOutcome(err)).toBe(false);
   });
 

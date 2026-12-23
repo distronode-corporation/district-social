@@ -159,6 +159,18 @@ describe("applyMechanicalFixes", () => {
     expect(issuesFor(draft).some((i) => i.code === "duplicate-media-attach")).toBe(false);
   });
 
+  it("does not bring back a crop that the size fix removed", () => {
+    const cards = [
+      image({ path: "ai-card-aaa.png", mimeType: "image/png", width: 1080, height: 1080, size: 2 * MB }),
+      image({ path: "ai-card-bbb.png", mimeType: "image/png", width: 1080, height: 1350, size: 100 * 1024 }),
+      image({ path: "ai-card-ccc.png", mimeType: "image/png", width: 1080, height: 1620, size: 100 * 1024 }),
+    ];
+    const draft = draftWith([render({ platform: "bluesky", content: "Hi", mediaIndices: [0, 1, 2] })], cards);
+    applyMechanicalFixes(draft, issuesFor(draft));
+    expect(draft.renders[0]!.mediaIndices).toEqual([1]);
+    expect(issuesFor(draft).some((i) => i.code === "image-too-large")).toBe(false);
+  });
+
   it("drops a stored leading copy of the body rather than posting the opening twice", () => {
     const draft = draftWith([
       render({
