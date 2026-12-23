@@ -115,6 +115,14 @@ describe("fitForTransport", () => {
     expect(fitter).toHaveBeenCalledWith(expect.objectContaining({ formats: ["image/jpeg"] }));
   });
 
+  it("does not turn an animated GIF into a still for its format", async () => {
+    const fitter = vi.fn((req: MediaFitRequest) => Promise.resolve(req.asset));
+    setMediaFitter(fitter);
+    const gif = asset({ type: "gif", mimeType: "image/gif", path: "/tmp/loop.gif" });
+    expect(await fitForTransport([gif], rules({ imageFormats: ["image/jpeg", "image/png"] }))).toEqual([gif]);
+    expect(fitter).not.toHaveBeenCalled();
+  });
+
   it("does not touch a PNG on a platform that accepts PNG", async () => {
     const fitter = vi.fn();
     setMediaFitter(fitter);

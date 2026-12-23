@@ -644,8 +644,8 @@ export function deterministicChecks(
             platform: p,
             code: "image-too-large",
             message: willBeFitted
-              ? `image ${m!.path.split("/").pop()} is ${(m!.size / 1048576).toFixed(1)}MB, over ${s.displayName}'s ${(imageByteCap / 1048576).toFixed(0)}MB limit; it will be re-encoded at publish time`
-              : `image ${m!.path.split("/").pop()} is ${(m!.size / 1048576).toFixed(1)}MB (max ${(imageByteCap / 1048576).toFixed(0)}MB on ${s.displayName})`,
+              ? `image ${m!.path.split("/").pop()} is ${(m!.size / 1048576).toFixed(1)}MB, over the ${(imageByteCap / 1048576).toFixed(0)}MB limit for this ${s.displayName} post; it will be re-encoded at publish time`
+              : `image ${m!.path.split("/").pop()} is ${(m!.size / 1048576).toFixed(1)}MB (max ${(imageByteCap / 1048576).toFixed(0)}MB for this ${s.displayName} post)`,
             limit: imageByteCap,
           });
         }

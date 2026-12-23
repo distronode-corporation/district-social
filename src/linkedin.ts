@@ -459,8 +459,8 @@ export async function getOrganizationUrn(): Promise<string> {
 
 /** What LinkedIn's `little` text format reserves; each needs a backslash to be read as text. */
 const LITTLE_RESERVED = /[\\|{}@[\]()<>#*_~]/g;
-/** A hashtag as the rest of the engine counts one (link-placement.ts). */
-const HASHTAG = /(?<=^|\s)#([\p{L}\p{N}_]+)/gu;
+/** A hashtag at the start of a word, or right after a comma or semicolon ("#AI,#ML"). */
+const HASHTAG = /(?<=^|[\s,;])#([\p{L}\p{N}_]+)/gu;
 
 const escapeLittle = (text: string): string => text.replace(LITTLE_RESERVED, "\\$&");
 

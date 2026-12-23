@@ -777,9 +777,18 @@ describe("media rules a rule can decide correctly", () => {
 
     const out = applyMechanicalFixes(draft, issues);
 
-    expect(draft.renders[0]!.mediaIndices).toEqual([1]);
-    expect(out.applied.join(" ")).toContain("trimmed to the 2-image maximum");
+    // The oversized one goes first, so both that fit are kept and the count is met.
+    expect(draft.renders[0]!.mediaIndices).toEqual([1, 2]);
+    expect(out.applied.join(" ")).toContain("over Facebook's file-size limit");
     expect(deterministicChecks(draft, null, routed).filter((i) => i.code.startsWith("too-many") || i.code.endsWith("too-large"))).toEqual([]);
+  });
+
+  it("trims to the image count QA measured against", () => {
+    const draft = draftWith([render({ platform: "facebook", content: "x", mediaIndices: [0, 1, 2] })], [image(), image(), image()]);
+    const routed = new Map<Platform, TransportChannelRules>([["facebook", { maxLength: 5000, countMode: "utf16", maxImages: 2 }]]);
+    const out = applyMechanicalFixes(draft, deterministicChecks(draft, null, routed));
+    expect(draft.renders[0]!.mediaIndices).toEqual([0, 1]);
+    expect(out.applied.join(" ")).toContain("trimmed to the 2-image maximum");
   });
 
   it("trims a video to the route's limit", () => {

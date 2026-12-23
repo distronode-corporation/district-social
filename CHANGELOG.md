@@ -30,10 +30,11 @@ in the version bump, before the tag.
 - **LinkedIn posts keep their brackets.** LinkedIn reads a post's text as its `little` text
   format, in which `( ) [ ] { } < > @ # * _ ~ |` and the backslash are markup unless escaped,
   and the text went out as written. Each is escaped now. A hashtag at the start of a word
-  stays one; one right after a bracket or a quote is plain text (#59).
+  or after a comma stays one; one right after a bracket or a quote is plain text (#59).
 - **A WebP image is converted for Pinterest** where the host has a media fitter. The
   Pinterest transport sends JPEG and PNG only but did not declare it, so the media fitter
-  passed a WebP through and the pin failed at publish, on every try (#60).
+  passed a WebP through and the pin failed at publish, on every try (#60). An animated GIF is
+  not converted for its format, on any platform, since that would publish a still of it.
 - **A Zernio create whose answer cannot be read is no longer sent again.** When Zernio
   answered a create with a 2xx that is not JSON, or the connection dropped while the answer
   was being read, the leg was taken for refused and went out again on the next tick, although

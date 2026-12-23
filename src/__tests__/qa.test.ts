@@ -1615,7 +1615,7 @@ describe("the image size gate sources its ceiling from the routed transport", ()
 
   it("fails an image over the route's limit though the platform itself would take it", () => {
     expect(check("facebook", 6 * MB)).toBeUndefined();
-    expect(check("facebook", 6 * MB, routed)).toMatchObject({ severity: "fail", limit: 4 * MB, message: "image photo.jpg is 6.0MB (max 4MB on Facebook)" });
+    expect(check("facebook", 6 * MB, routed)).toMatchObject({ severity: "fail", limit: 4 * MB, message: "image photo.jpg is 6.0MB (max 4MB for this Facebook post)" });
     expect(check("facebook", 4 * MB, routed)).toBeUndefined();
   });
 
@@ -1628,7 +1628,7 @@ describe("the image size gate sources its ceiling from the routed transport", ()
     setMediaFitter((req) => Promise.resolve(req.asset));
     const issue = check("facebook", 6 * MB, routed);
     expect(issue).toMatchObject({ severity: "warn", limit: 4 * MB });
-    expect(issue!.message).toContain("over Facebook's 4MB limit; it will be re-encoded at publish time");
+    expect(issue!.message).toContain("over the 4MB limit for this Facebook post; it will be re-encoded at publish time");
   });
 });
 

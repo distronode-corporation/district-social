@@ -65,7 +65,9 @@ export function hasMediaFitter(): boolean {
 function needsWork(asset: MediaAsset, rules: TransportChannelRules): boolean {
   if (asset.type === "video") return false; // Video re-encoding is out of scope.
   if (rules.maxImageBytes && asset.size > rules.maxImageBytes) return true;
-  if (rules.imageFormats?.length && !rules.imageFormats.includes(asset.mimeType)) return true;
+  // An animated GIF is not converted for its format: that would publish a still of it. The
+  // transports that take no GIF refuse it by name.
+  if (asset.type !== "gif" && rules.imageFormats?.length && !rules.imageFormats.includes(asset.mimeType)) return true;
   return false;
 }
 

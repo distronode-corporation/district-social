@@ -150,7 +150,13 @@ async function request(
     fetchOpts,
   );
 
-  const text = await vendorText(res, fetchOpts);
+  // A refusal stays one when its body cannot be read: only a 2xx leaves the outcome unknown.
+  const text = await vendorText(
+    res,
+    res.ok
+      ? fetchOpts
+      : { ...fetchOpts, wrap: (_status, message) => new ZernioError(message, res.status, { retryAfter: retryAfterHeader(res) }) },
+  );
   let parsed: unknown = null;
   let parseFailed = false;
   try {

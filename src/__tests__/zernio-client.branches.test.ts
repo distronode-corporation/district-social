@@ -118,6 +118,14 @@ describe("⛔ a create whose answer cannot be read is an unknown outcome, never 
     expect(isUnknownOutcome(err)).toBe(false);
   });
 
+  it("nor a refusal whose body cannot be read, which keeps its status and Retry-After", async () => {
+    fetchMock.mockResolvedValue({ ...response(429, "", { "retry-after": "7" }), text: () => Promise.reject(new TypeError("terminated")) });
+    const err = await create();
+    expect(err).toMatchObject({ status: 429, message: "terminated" });
+    expect(err.retryAfter).toBeDefined();
+    expect(isUnknownOutcome(err)).toBe(false);
+  });
+
   it("while a refusal stays a refusal", async () => {
     fetchMock.mockResolvedValue(response(400, "{}"));
     expect(isUnknownOutcome(await create())).toBe(false);

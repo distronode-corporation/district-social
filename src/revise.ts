@@ -191,6 +191,35 @@ export function applyMechanicalFixes(draft: Draft, issues: QAIssue[]): Mechanica
         applied.push(`${name}: dropped the mismatched attachments (${name} cannot mix images and video)`);
       }
     }
+    // A file too large for this platform (an uploaded photo over Bluesky's 1MB,
+    // most often). The only automatic remedy is to drop it, so this runs ONLY
+    // where the platform can still post without media; a requiresMedia platform
+    // keeps the failing issue for the operator, since dropping would leave it
+    // publishable-as-nothing. This is exactly the by-hand fix (remove the too-
+    // big image from Bluesky) that prompted the rule. Before the count cap, so that an
+    // oversized image does not take the place of one that fits.
+    if ((codes.has("image-too-large") || codes.has("video-too-large")) && !spec.requiresMedia) {
+      // Only the kind that failed: an oversized image beside a failing video may be one that
+      // is re-encoded at publish, which QA only warned about.
+      const imageBytes = codes.has("image-too-large") ? (limitFor("image-too-large") ?? spec.maxImageBytes) : undefined;
+      const videoBytes = codes.has("video-too-large") ? (limitFor("video-too-large") ?? spec.maxVideoBytes) : undefined;
+      const fits = (i: number): boolean => {
+        const m = draft.source.media[i];
+        if (!m) return false;
+        const isImage = m.type === "image" || m.type === "gif";
+        if (isImage && imageBytes && m.size > imageBytes) return false;
+        if (m.type === "video" && videoBytes && m.size > videoBytes) return false;
+        return true;
+      };
+      const kept = render.mediaIndices.filter(fits);
+      if (kept.length < render.mediaIndices.length) {
+        const dropped = render.mediaIndices.length - kept.length;
+        render.mediaIndices = kept;
+        applied.push(
+          `${name}: removed ${dropped} attachment${dropped === 1 ? "" : "s"} over ${name}'s file-size limit`,
+        );
+      }
+    }
     const imageCap = limitFor("too-many-images") ?? spec.maxImages;
     if (codes.has("too-many-images") && imageCap) {
       const images = render.mediaIndices.filter((i) => {
@@ -213,35 +242,6 @@ export function applyMechanicalFixes(draft: Draft, issues: QAIssue[]): Mechanica
       const picked = normalizeCardMediaIndices(draft.source.media, [render]);
       if (picked.length) {
         applied.push(`${name}: kept only the best-fitting crop of the generated card set`);
-      }
-    }
-
-    // A file too large for this platform (an uploaded photo over Bluesky's 1MB,
-    // most often). The only automatic remedy is to drop it, so this runs ONLY
-    // where the platform can still post without media; a requiresMedia platform
-    // keeps the failing issue for the operator, since dropping would leave it
-    // publishable-as-nothing. This is exactly the by-hand fix (remove the too-
-    // big image from Bluesky) that prompted the rule.
-    if ((codes.has("image-too-large") || codes.has("video-too-large")) && !spec.requiresMedia) {
-      // Only the kind that failed: an oversized image beside a failing video may be one that
-      // is re-encoded at publish, which QA only warned about.
-      const imageBytes = codes.has("image-too-large") ? (limitFor("image-too-large") ?? spec.maxImageBytes) : undefined;
-      const videoBytes = codes.has("video-too-large") ? (limitFor("video-too-large") ?? spec.maxVideoBytes) : undefined;
-      const fits = (i: number): boolean => {
-        const m = draft.source.media[i];
-        if (!m) return false;
-        const isImage = m.type === "image" || m.type === "gif";
-        if (isImage && imageBytes && m.size > imageBytes) return false;
-        if (m.type === "video" && videoBytes && m.size > videoBytes) return false;
-        return true;
-      };
-      const kept = render.mediaIndices.filter(fits);
-      if (kept.length < render.mediaIndices.length) {
-        const dropped = render.mediaIndices.length - kept.length;
-        render.mediaIndices = kept;
-        applied.push(
-          `${name}: removed ${dropped} attachment${dropped === 1 ? "" : "s"} over ${name}'s file-size limit`,
-        );
       }
     }
 

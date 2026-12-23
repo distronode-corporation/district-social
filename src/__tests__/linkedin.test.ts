@@ -302,6 +302,7 @@ describe("linkedin client", () => {
       ["text that looks like a mention", "@[Acme](urn:li:organization:1)", "\\@\\[Acme\\]\\(urn:li:organization:1\\)"],
       ["a link with an underscore", "https://acme.test/a_b#c", "https://acme.test/a\\_b\\#c"],
       ["hashtags, kept", "#AI for clinics\n#Santé #24h", "#AI for clinics\n#Santé #24h"],
+      ["hashtags with a comma or semicolon between them", "#AI,#ML;#Ops", "#AI,#ML;#Ops"],
       ["a hashtag with an underscore", "See #voice_ai (new)", "See {hashtag|\\#|voice\\_ai} \\(new\\)"],
       ["a # that starts no hashtag", "C# and (#1)", "C\\# and \\(\\#1\\)"],
       ["plain text, untouched", "5% off: it's \"live\", 100 & up!", "5% off: it's \"live\", 100 & up!"],
