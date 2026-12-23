@@ -351,7 +351,7 @@ describe("publishDraft bookkeeping", () => {
 
     expect(publishNow).toHaveBeenCalledTimes(1);
     expect((publishNow.mock.calls[0]![0] as { render: PlatformRender }).render.platform).toBe("facebook");
-    expect(res.providerPostId).toBe("bluesky:pending,facebook:post-1");
+    expect(res.providerPostId).toBe("bluesky:failed,facebook:post-1");
     expect(d.lastError).toContain("bluesky: Bluesky cannot publish video yet");
   });
 
@@ -468,7 +468,7 @@ describe("publishing to an aggregator-routed platform", () => {
 
       await publishDraft(d, { at: FUTURE });
 
-      expect(preflight).toHaveBeenCalledWith("reddit", d.renders[0]);
+      expect(preflight).toHaveBeenCalledWith("reddit", d.renders[0], []);
       expect(d.status).toBe("scheduled");
       expect(d.providerPostId).toBe("via:zernio:reddit:pending");
       expect(d.lastError).toBe("reddit: the first comment has to ride in the body, and together they are over the cap");
@@ -484,8 +484,35 @@ describe("publishing to an aggregator-routed platform", () => {
       await publishDraft(d, { now: true });
 
       expect(aggPublish).not.toHaveBeenCalled();
-      expect(d.providerPostId).toBe("via:zernio:reddit:pending");
+      expect(d.providerPostId).toBe("via:zernio:reddit:failed");
       expect(d.lastError).toBe("reddit: over the cap");
+      expect(d.status).toBe("failed");
+    });
+
+    it("gets the media the render selects, on both paths", async () => {
+      const withMedia = () => {
+        const d = redditDraft();
+        d.source.media = [image(), { path: "/tmp/b.gif", type: "gif", mimeType: "image/gif", size: 1 }];
+        d.renders[0]!.mediaIndices = [1];
+        return d;
+      };
+
+      await publishDraft(withMedia(), { at: FUTURE });
+      await publishDraft(withMedia(), { now: true });
+
+      expect(preflight.mock.calls.map(([, , media]) => media!.map((m) => m.path))).toEqual([["/tmp/b.gif"], ["/tmp/b.gif"]]);
+    });
+
+    it("⛔ now => what the route refuses only while sending fails the leg too, once", async () => {
+      aggPublish.mockRejectedValueOnce(new PublishPreflightError("animated GIFs are not supported"));
+      const d = redditDraft();
+
+      const res = await publishDraft(d, { now: true });
+
+      expect(d.providerPostId).toBe("via:zernio:reddit:failed");
+      expect(d.lastError).toBe("reddit: animated GIFs are not supported");
+      expect(d.status).toBe("failed");
+      expect(res.sent).toEqual([]);
     });
 
     it("a preflight that passes leaves both paths as they were", async () => {

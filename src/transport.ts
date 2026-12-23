@@ -641,14 +641,15 @@ export interface DirectTransport {
   destinationRules?(destination: string): Promise<Record<string, unknown>>;
 
   /**
-   * A refusal only THIS ROUTE makes, known from the render alone, before any
-   * send (a Zernio-routed leg's first comment folded into a body over Zernio's
-   * cap). Throws PublishPreflightError; returns nothing when the leg can go.
+   * A refusal only THIS ROUTE makes, known from the render and the media it selects,
+   * before any send (a Zernio-routed leg's first comment folded into a body over
+   * Zernio's cap, or a GIF for Instagram). `media` is optional so that a caller with
+   * only the render can still ask about the rest. Throws PublishPreflightError; returns nothing when the leg can go.
    * publish.ts runs it with the other per-leg refusals: on the scheduled path,
    * so the operator reads it at schedule time rather than when the release
    * ring tries the leg, and in publishLeg before anything is dispatched.
    */
-  preflight?(render: PlatformRender): void;
+  preflight?(render: PlatformRender, media?: readonly MediaAsset[]): void;
 }
 
 /**
@@ -734,7 +735,7 @@ export interface Aggregator {
   destinationRules?(platform: Platform, destination: string): Promise<Record<string, unknown>>;
 
   /** DirectTransport.preflight, for one of the platforms this aggregator holds. */
-  preflight?(platform: Platform, render: PlatformRender): void;
+  preflight?(platform: Platform, render: PlatformRender, media?: readonly MediaAsset[]): void;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1021,7 +1022,7 @@ function bindAggregator(aggregator: Aggregator, platform: Platform): RoutedTrans
     ...(aggregator.destinationRules
       ? { destinationRules: (dest: string) => aggregator.destinationRules!(platform, dest) }
       : {}),
-    ...(aggregator.preflight ? { preflight: (render) => aggregator.preflight!(platform, render) } : {}),
+    ...(aggregator.preflight ? { preflight: (render, media) => aggregator.preflight!(platform, render, media) } : {}),
   };
 
   _boundCache.set(key, bound);

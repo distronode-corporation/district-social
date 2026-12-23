@@ -1601,6 +1601,11 @@ describe("first comment", () => {
       } as never);
     await expect(send("instagram")).rejects.toThrow(/instagram does not accept animated GIFs/);
     await expect(send("instagram", "image/jpeg")).rejects.toThrow(PublishPreflightError);
+    // The preflight says so as well, when the post is scheduled.
+    const gif = [{ type: "gif" as const, mimeType: "image/gif", path: "/tmp/loop.gif", size: 1 }];
+    const plain = (platform: "instagram" | "facebook") => ({ platform, content: "x", mediaIndices: [0] });
+    expect(() => zernioAggregator.preflight!("instagram", plain("instagram"), gif)).toThrow(/does not accept animated GIFs/);
+    expect(() => zernioAggregator.preflight!("facebook", plain("facebook"), gif)).not.toThrow();
     expect(calls).toEqual([]);
     // Facebook has no such list, so its GIF goes on to the account lookup.
     mockFetch(() => ({ json: { accounts: [] } }));

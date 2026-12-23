@@ -22,7 +22,7 @@ import {
   type RoutedPublish,
 } from "./transport.js";
 import { ALL_PLATFORMS, threadReplies } from "./types.js";
-import type { Draft, Platform, PlatformRender, SourcePost } from "./types.js";
+import type { Draft, MediaAsset, Platform, PlatformRender, SourcePost } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
 
 export interface ConnectedMap {
@@ -625,9 +625,9 @@ export interface PublishResult {
   providerPostId?: string;
   /**
    * The legs that went out (on `now`) or were scheduled (on `at`). A leg whose
-   * send failed is NOT here: a refusal stays `pending` in providerPostId for the
-   * publish ring to retry, an unknown outcome is `failed` (see
-   * unknownOutcomeError), and the reason is in `draft.lastError`.
+   * send failed is NOT here: one the vendor rejected stays `pending` in providerPostId
+   * for the publish ring to retry, an unknown outcome (see unknownOutcomeError) and a
+   * PublishPreflightError are `failed`, and the reason is in `draft.lastError`.
    *
    * ⛔ Not every sendable leg whatever happened to it: that would make a caller
    * report a platform as published when its vendor threw.
@@ -657,6 +657,10 @@ export interface PublishResult {
  * Thrown for failures detected BEFORE anything is sent to a vendor. Callers use
  * this to tell "we refused to send" apart from "the send itself broke", so a
  * rejected request does not get recorded as a failed publish attempt.
+ *
+ * ⛔ For one leg of a publish it means that sending the same draft again is refused again. A
+ * host that releases scheduled legs itself has to mark a leg `failed` when `publishNow` or
+ * `preflight` throws this at release time, as publishLeg does, and not try it on every tick.
  */
 export class PublishPreflightError extends Error {
   constructor(message: string) {
@@ -741,6 +745,11 @@ export function unknownOutcomeError(platform: Platform, reason: string): string 
   );
 }
 
+/** The assets a render selects, in its order. */
+function selectedMedia(r: PlatformRender, draft: Draft): MediaAsset[] {
+  return r.mediaIndices.map((i) => draft.source.media[i]).filter((m): m is MediaAsset => Boolean(m));
+}
+
 /** The video half of a leg's preflight, shared by both publish paths (see publishLeg). */
 function assertLegVideo(r: PlatformRender, draft: Draft): void {
   if (unpublishableVideoIndices(r.platform, draft.source.media, r.mediaIndices).length > 0) {
@@ -764,6 +773,10 @@ function assertLegVideo(r: PlatformRender, draft: Draft): void {
  * (retry.ts), and a `pending` leg is re-sent by the ring on its next tick: a
  * second live post. `failed` stops the ring, and the operator's Retry (the
  * rearm route) is the only way back, after they have looked.
+ *
+ * ⛔ AND A REFUSAL OF OUR OWN (PublishPreflightError) IS `failed` TOO. Nothing but a change
+ * to the draft or its settings can make that leg go out, and a leg deferred by `now` has no
+ * scheduled time after which the ring would give up on it.
  */
 async function publishLeg(
   r: PlatformRender,
@@ -781,9 +794,7 @@ async function publishLeg(
     // transport that drops it would post text-only). QA fails the same
     // render as `video-unsupported`, so reaching this means QA was bypassed.
     assertLegVideo(r, draft);
-    const selected = r.mediaIndices
-      .map((i) => draft.source.media[i])
-      .filter((m): m is NonNullable<typeof m> => Boolean(m));
+    const selected = selectedMedia(r, draft);
     // Fit to THIS platform, not to the tightest platform in the set. The stored
     // asset is shared by every leg, so re-encoding it once at compose time would
     // let Bluesky's 1MB limit decide Instagram's image quality. Here the
@@ -796,7 +807,7 @@ async function publishLeg(
     assertPublishable(r, draft, r.platform === "reddit" ? redditRules : null);
     // And what only this ROUTE refuses (Zernio's folded first comment over its
     // cap), still before anything is dispatched.
-    transport.preflight?.(r);
+    transport.preflight?.(r, assets);
     // ⚠️ A plain boolean write on a SHARED object, from several legs at once.
     // That is safe on purpose and not an oversight: it is monotonic (nothing
     // ever sets it back to false) and JavaScript gives each leg the event loop
@@ -839,6 +850,7 @@ async function publishLeg(
       outcome.error = unknownOutcomeError(r.platform, reason);
       return;
     }
+    if (err instanceof PublishPreflightError) outcome.entry = routed.stateEntry("failed");
     outcome.error = `${r.platform}: ${reason}`;
   }
 }
@@ -1041,7 +1053,7 @@ async function runPublish(
       try {
         assertLegVideo(r, draft);
         assertPublishable(r, draft, r.platform === "reddit" ? redditRules : null);
-        routes[i]?.transport.preflight?.(r);
+        routes[i]?.transport.preflight?.(r, selectedMedia(r, draft));
       } catch (err) {
         outcomes[i]!.error = `${r.platform}: ${getErrorMessage(err)}`;
       }
@@ -1086,7 +1098,7 @@ async function runPublish(
   // (`entries.every(isTerminalEntry) && !chainOutstanding(state)`): the gate
   // and the thing it guards must not apply different rules.
   //
-  // A settled draft whose every leg is `failed` (unknown outcomes, see
+  // A settled draft whose every leg is `failed` (unknown outcomes and refusals, see
   // publishLeg) is `failed`, not `published`: the same anyLive rule as
   // publish-due's settleDraft. The caller's rearm path takes it back from there.
   const settled =
