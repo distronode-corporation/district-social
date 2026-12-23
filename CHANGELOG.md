@@ -34,9 +34,10 @@ in the version bump, before the tag.
 - **A WebP image is converted for Pinterest** where the host has a media fitter. The
   Pinterest transport sends JPEG and PNG only but did not declare it, so the media fitter
   passed a WebP through and the pin failed at publish, on every try (#60). An animated GIF is
-  not converted for its format, on any platform, since that would publish a still of it;
-  Instagram through Zernio, which takes JPEG only, now refuses one by name, when the post is
-  scheduled as well.
+  not converted for its format or its size on a platform that takes none, since that would
+  publish a still of it. Instagram through Zernio, which takes JPEG only, now refuses one by
+  name, when the post is scheduled as well, and QA fails one on every such route
+  (`gif-unsupported`).
 - **A post this package refuses to send fails once.** A leg stopped by its own checks on
   "publish now" (a missing Pinterest board, an animated GIF for Instagram) was left pending, so a host
   that releases pending legs tried it again on every run, for ever. It is now marked failed,

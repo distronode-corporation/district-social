@@ -34,6 +34,7 @@ import { youtubeDescription, youtubeSafeText } from "./youtube.js";
 import { isAiGeneratedAsset } from "./instagram-transport.js";
 import { getErrorMessage } from "./error-message.js";
 import { SENDS_FIRST_COMMENT } from "./specs.js";
+import { takesNoGif } from "./media-fit.js";
 import { PublishPreflightError } from "./publish.js";
 
 /**
@@ -364,11 +365,10 @@ function bodyFor(platform: Platform, render: PlatformRender): string {
 }
 
 /**
- * The media fitter leaves an animated GIF as it is, so one can reach a platform with a list of
- * still formats. Refused here, as the direct transports do, before any call.
+ * media-fit.ts leaves an animated GIF as it is for a platform with a list of still formats. Refused here, as the direct transports do, before any call.
  */
 function refuseGif(platform: Platform, media: readonly MediaAsset[]): void {
-  if (RULES[platform]?.imageFormats && media.some((m) => m.type === "gif")) {
+  if (takesNoGif(RULES[platform]) && media.some((m) => m.type === "gif")) {
     throw new PublishPreflightError(
       `${platform} does not accept animated GIFs. Remove it, attach a still image, or drop ${platform} from the targets.`,
     );

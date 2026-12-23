@@ -14,7 +14,7 @@ import { claudeLlm } from "./ports.js";
 import { draftSummaryForPrompt } from "./format.js";
 import { UNTRUSTED_DATA_RULES, carriesFenceToken, fenceUntrusted } from "./untrusted.js";
 import { isGeneratedCardSet, unpublishableVideoIndices } from "./media-pick.js";
-import { hasMediaFitter } from "./media-fit.js";
+import { hasMediaFitter, takesNoGif } from "./media-fit.js";
 import {
   assertPublishable,
   connectedAccounts,
@@ -475,6 +475,18 @@ export function deterministicChecks(
         fix: `Select an image for ${s.displayName} instead of the video, or drop ${s.displayName} from the targets.`,
       });
     }
+    // A GIF on a route that takes none: the transport refuses that leg by name, and media-fit.ts
+    // does not turn it into a still, whatever its size.
+    const refusesGif = takesNoGif(fittingRules.get(p));
+    if (refusesGif && selected.some((m) => m!.type === "gif")) {
+      issues.push({
+        severity: "fail",
+        platform: p,
+        code: "gif-unsupported",
+        message: `${s.displayName} does not take animated GIFs on the route this post uses, and this version selects one`,
+        fix: `Select a still image for ${s.displayName} instead of the GIF, or drop ${s.displayName} from the targets.`,
+      });
+    }
     const imgs = selected.filter((m) => m!.type === "image" || m!.type === "gif");
     const vids = selected.filter((m) => m!.type === "video");
     /**
@@ -638,6 +650,7 @@ export function deterministicChecks(
        */
       const willBeFitted = hasMediaFitter() && Boolean(fitterLimit);
       for (const m of imgs) {
+        if (m!.type === "gif" && refusesGif) continue; // Reported above, at any size.
         if (m!.size > imageByteCap) {
           issues.push({
             severity: willBeFitted ? "warn" : "fail",
@@ -1315,6 +1328,7 @@ const NON_TEXT_FIX_CODES = new Set([
   "video-required",
   // Which asset a platform sends is a media selection, not copy.
   "video-unsupported",
+  "gif-unsupported",
   // Attaching a visual is not something rewriting the copy can achieve.
   "brand-media-missing",
   "render-media-missing",

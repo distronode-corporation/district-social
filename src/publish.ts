@@ -662,7 +662,8 @@ export interface PublishResult {
  * host that releases scheduled legs itself has to mark a leg `failed` when `publishNow` or
  * `preflight` throws this at release time, as publishLeg does, and not try it on every tick.
  * A transport throws it only for what another try cannot change, never for a vendor or network
- * that is down.
+ * that is down. A rule of the destination, a flair its subreddit asks for, counts as final too:
+ * it is a definite answer that somebody has to act on, and the operator's Retry is the way back.
  */
 export class PublishPreflightError extends Error {
   constructor(message: string) {
@@ -782,8 +783,8 @@ function assertLegVideo(r: PlatformRender, draft: Draft): void {
  * rearm route) is the only way back, after they have looked.
  *
  * ⛔ AND A REFUSAL OF OUR OWN (PublishPreflightError) IS `failed` TOO. Nothing but a change
- * to the draft or its settings can make that leg go out, and a leg deferred by `now` has no
- * scheduled time after which the ring would give up on it.
+ * to the draft, its settings or the rules of the place it goes to can make that leg go
+ * out, and a leg deferred by `now` has no scheduled time after which the ring would give up on it.
  */
 async function publishLeg(
   r: PlatformRender,
