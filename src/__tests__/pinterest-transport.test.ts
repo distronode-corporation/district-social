@@ -216,14 +216,16 @@ describe("pinterest transport", () => {
     });
 
     it("throws when no attached media resolves to a sendable image", async () => {
-      await expect(pinterestTransport.publishNow(input({ media: [] }))).rejects.toThrow(
-        /needs at least one image/,
-      );
+      const err = await pinterestTransport.publishNow(input({ media: [] })).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PublishPreflightError);
+      expect(String(err)).toMatch(/needs at least one image/);
       expect(createPinMock).not.toHaveBeenCalled();
     });
 
     it("throws a clear error for an unsupported image mime type rather than dropping it silently", async () => {
       const webp = image({ mimeType: "image/webp" });
+      // Declared, so media-fit.ts converts one before it gets here.
+      expect(pinterestTransport.channelRules().imageFormats).toEqual(["image/jpeg", "image/png"]);
       await expect(pinterestTransport.publishNow(input({ media: [webp] }))).rejects.toThrow(
         /unsupported image mime type/,
       );

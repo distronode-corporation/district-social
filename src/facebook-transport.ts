@@ -336,7 +336,7 @@ function collectReelVideo(media: MediaAsset[]): MediaAsset | null {
  * refused here, BEFORE `metaCredentials()` or any Graph call, as a named
  * `PublishPreflightError` — publish.ts's per-leg loop around
  * `transport.publishNow()` already isolates one platform's failure from the
- * others (a thrown error there becomes a `pending` entry plus a message, and
+ * others (this one becomes a `failed` entry plus a message, and
  * the loop moves on), so refusing loudly here is what keeps the rest of a
  * multi-platform publish going rather than silently posting one of several
  * attached images. Video never reaches this: collectReelVideo routes it first.

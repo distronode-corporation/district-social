@@ -222,6 +222,13 @@ export interface QAIssue {
   /** One concrete recommended action to resolve this issue. */
   fix?: string;
   /**
+   * The media limit this finding was measured against (a count or bytes, as its
+   * code says). It is the routed transport's where that has one, so the fix pass
+   * must trim to this and not to SPECS. Undefined on reports stored before this
+   * field existed, and on findings that are not about a media limit.
+   */
+  limit?: number;
+  /**
    * Whether the AI fix pass can resolve this by rewriting copy. Stamped by
    * runQa so the UI can decide whether to offer "Fix issues with AI" without
    * duplicating the server's rules. Undefined on reports stored before this

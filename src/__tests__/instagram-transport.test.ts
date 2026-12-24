@@ -398,7 +398,9 @@ describe("instagram transport", () => {
 
     it("refuses an animated GIF leg with a clear error, without calling the vendor", async () => {
       const gif = image({ type: "gif", mimeType: "image/gif", url: "https://cdn/clip.gif" });
-      await expect(instagramTransport.publishNow(input({ media: [gif] }))).rejects.toThrow(/GIFs are not supported/);
+      const err = await instagramTransport.publishNow(input({ media: [gif] })).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PublishPreflightError);
+      expect(String(err)).toMatch(/GIFs are not supported/);
       expect(graphRequestMock).not.toHaveBeenCalled();
     });
 
@@ -449,7 +451,9 @@ describe("instagram transport", () => {
     });
 
     it("throws when no attached media resolves to a sendable image", async () => {
-      await expect(instagramTransport.publishNow(input({ media: [] }))).rejects.toThrow(/needs at least one image/);
+      const err = await instagramTransport.publishNow(input({ media: [] })).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(PublishPreflightError);
+      expect(String(err)).toMatch(/needs at least one image/);
       expect(graphRequestMock).not.toHaveBeenCalled();
     });
 

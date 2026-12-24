@@ -157,7 +157,7 @@ describe("a mechanical finding that no longer describes the render", () => {
       [image({ size: 1000 })],
     );
 
-    const out = applyMechanicalFixes(draft, [issue("image-too-large", "twitter")]);
+    const out = applyMechanicalFixes(draft, [{ ...issue("image-too-large", "twitter"), severity: "fail" }]);
 
     expect(draft.renders[0]!.mediaIndices).toEqual([0]);
     expect(out).toEqual({ changed: [], applied: [] });
@@ -312,7 +312,7 @@ describe("dropping attachments over a platform's file-size limit", () => {
       [image({ path: "/tmp/loop.gif", type: "gif", mimeType: "image/gif", size: 9 * MB })],
     );
 
-    applyMechanicalFixes(draft, [issue("image-too-large", "twitter")]);
+    applyMechanicalFixes(draft, [{ ...issue("image-too-large", "twitter"), severity: "fail" }]);
 
     expect(draft.renders[0]!.mediaIndices).toEqual([]);
   });
@@ -327,7 +327,7 @@ describe("dropping attachments over a platform's file-size limit", () => {
       [image({ size: 1000 })],
     );
 
-    applyMechanicalFixes(draft, [issue("image-too-large", "twitter")]);
+    applyMechanicalFixes(draft, [{ ...issue("image-too-large", "twitter"), severity: "fail" }]);
 
     expect(draft.renders[0]!.mediaIndices).toEqual([0]);
   });

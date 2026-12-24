@@ -26,6 +26,7 @@
  */
 
 import { retryAfterHeader } from "./retry.js";
+import { vendorFetch, vendorText, type VendorFetchOptions } from "./vendor-fetch.js";
 import { shape, type JsonObject, type Shape } from "./http/shape.js";
 
 const BASE_URL = "https://zernio.com/api/v1";
@@ -131,17 +132,31 @@ async function request(
   init: { method?: string; body?: unknown; timeoutMs?: number } = {},
 ): Promise<unknown> {
   const bearer = await token();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method: init.method ?? "GET",
-    headers: {
-      Authorization: `Bearer ${bearer}`,
-      ...(init.body ? { "content-type": "application/json" } : {}),
+  const fetchOpts: VendorFetchOptions = {
+    timeoutMs: init.timeoutMs ?? REQUEST_TIMEOUT_MS,
+    label: `Zernio ${init.method ?? "GET"} ${path}`,
+    wrap: (status, message) => new ZernioError(message, status),
+  };
+  const res = await vendorFetch(
+    `${BASE_URL}${path}`,
+    {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${bearer}`,
+        ...(init.body ? { "content-type": "application/json" } : {}),
+      },
+      ...(init.body ? { body: JSON.stringify(init.body) } : {}),
     },
-    ...(init.body ? { body: JSON.stringify(init.body) } : {}),
-    signal: AbortSignal.timeout(init.timeoutMs ?? REQUEST_TIMEOUT_MS),
-  });
+    fetchOpts,
+  );
 
-  const text = await res.text();
+  // A refusal stays one when its body cannot be read: only a 2xx leaves the outcome unknown.
+  const text = await vendorText(
+    res,
+    res.ok
+      ? fetchOpts
+      : { ...fetchOpts, wrap: (_status, message) => new ZernioError(message, res.status, { retryAfter: retryAfterHeader(res) }) },
+  );
   let parsed: unknown = null;
   let parseFailed = false;
   try {
@@ -164,12 +179,17 @@ async function request(
    * every platform would go `connected: false` and publishing would stop with a
    * message blaming the credential. A renamed or mistyped endpoint has to be
    * loud, because there is no other signal that it happened.
+   *
+   * ⛔ ON A POST A 2xx IS STATUS 0, as in meta-graph.ts: the call was performed
+   * and only the answer is unreadable, so a create may be live. With the real
+   * status it read as a refusal and the publish ring sent the post again. A read
+   * keeps its status: the account lookup before a create sent no post.
    */
   if (res.ok && parseFailed) {
     throw new ZernioError(
       `Zernio returned 200 with a non-JSON body for ${path} — the path is probably ` +
         `not an API route (the dashboard SPA is served from the same origin)`,
-      res.status,
+      init.method === "POST" ? 0 : res.status,
       { code: "NON_JSON_200" },
     );
   }

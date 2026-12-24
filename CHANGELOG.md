@@ -18,6 +18,38 @@ in the version bump, before the tag.
   named one, and the response-shape tests build their bigint values with `BigInt()` instead of
   bigint literals, so the sources also compile for an ES2017 target. No behaviour change.
 
+### Fixed
+
+- **QA holds an image to the limit of the route that sends it.** With no media fitter wired,
+  a 6 MB image for Facebook through Zernio passed QA against Facebook's own 10 MB and was
+  then refused at Zernio's 4 MB. QA now uses the route's limit, as it does for video (#56).
+- **Fix trims media to the limit QA reported.** Three images on a route that sends one were
+  flagged, but Fix compared them with the platform's own limit of ten and changed nothing; the
+  same held for file sizes. A media finding now carries its limit (`QAIssue.limit`). Fix also
+  no longer removes an oversized image that will be re-encoded at publish time (#57).
+- **LinkedIn posts keep their brackets.** LinkedIn reads a post's text as its `little` text
+  format, in which `( ) [ ] { } < > @ # * _ ~ |` and the backslash are markup unless escaped,
+  and the text went out as written. Each is escaped now. A hashtag at the start of a word
+  or after a comma stays one; one right after a bracket or a quote is plain text (#59).
+- **A WebP image is converted for Pinterest** where the host has a media fitter. The
+  Pinterest transport sends JPEG and PNG only but did not declare it, so the media fitter
+  passed a WebP through and the pin failed at publish, on every try (#60). An animated GIF is
+  not converted for its format or its size on a platform that takes none, since that would
+  publish a still of it. Instagram through Zernio, which takes JPEG only, now refuses one by
+  name, when the post is scheduled as well, and QA fails one on every such route
+  (`gif-unsupported`).
+- **A post this package refuses to send fails once.** A leg stopped by its own checks on
+  "publish now" (a missing Pinterest board, an animated GIF for Instagram) was left pending, so a host
+  that releases pending legs tried it again on every run, for ever. It is now marked failed,
+  with the reason in `lastError` before those of pending legs. A host with its own release job
+  should do the same for a `PublishPreflightError`, and a transport of your own should throw that
+  error only for what another try cannot change.
+- **A Zernio create whose answer cannot be read is no longer sent again.** When Zernio
+  answered a create with a 2xx that is not JSON, or the connection dropped while the answer
+  was being read, the leg was taken for refused and went out again on the next tick, although
+  the first post may be live. Both now read as an unknown outcome, as they do for every other
+  client, so the leg is marked failed for the operator to check (#62).
+
 ## [0.2.0] - 2026-12-07
 
 0.2.0 brings in the engine work done since 0.1.0 in the codebase it was extracted from: Stories

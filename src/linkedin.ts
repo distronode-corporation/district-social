@@ -26,6 +26,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { retryAfterHeader } from "./retry.js";
 import { vendorFetch, vendorText, type VendorFetchOptions } from "./vendor-fetch.js";
+import { URL_RE } from "./link-placement.js";
 import { BODY_KEY, shape, type JsonObject, type Shape } from "./http/shape.js";
 
 /**
@@ -457,7 +458,39 @@ export async function getOrganizationUrn(): Promise<string> {
   }
 }
 
+/** What LinkedIn's `little` text format reserves; each needs a backslash to be read as text. */
+const LITTLE_RESERVED = /[\\|{}@[\]()<>#*_~]/g;
+/** A hashtag at the start of a word, or right after a comma or semicolon ("#AI,#ML"). */
+const HASHTAG = /(?<=^|[\s,;])#([\p{L}\p{N}_]+)/gu;
+
+const escapeLittle = (text: string): string => text.replace(LITTLE_RESERVED, "\\$&");
+
+/**
+ * Plain text as LinkedIn's `little` text format, which is what `commentary` is:
+ * https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/little-text-format
+ * "All reserved characters need to be escaped with a backslash, even if those
+ * characters are not used in one of the supported elements or templates."
+ *
+ * A hashtag stays a hashtag. `#word` is an element of the format, so it goes out
+ * as written; one with an underscore, which is reserved, takes the template form.
+ * A `#` inside a link is part of the link, not a hashtag.
+ */
+export function toLittleText(text: string): string {
+  let out = "";
+  let end = 0;
+  const links = [...text.matchAll(URL_RE)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+  for (const m of text.matchAll(HASHTAG)) {
+    if (links.some((link) => m.index > link.from && m.index < link.to)) continue;
+    const tag = m[1]!;
+    out += escapeLittle(text.slice(end, m.index));
+    out += tag.includes("_") ? `{hashtag|\\#|${escapeLittle(tag)}}` : m[0];
+    end = m.index + m[0].length;
+  }
+  return out + escapeLittle(text.slice(end));
+}
+
 export interface CreatePostInput {
+  /** Plain text; `createPost` puts it into LinkedIn's text format. */
   commentary: string;
   /** A single already-uploaded image. See linkedin-transport.ts for why only one. */
   media?: { id: string; altText?: string };
@@ -479,7 +512,7 @@ export async function createPost(input: CreatePostInput): Promise<{ ref: string 
   const author = await getOrganizationUrn();
   const body: Record<string, unknown> = {
     author,
-    commentary: input.commentary,
+    commentary: toLittleText(input.commentary),
     visibility: "PUBLIC",
     distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
     lifecycleState: "PUBLISHED",

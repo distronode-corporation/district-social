@@ -14,7 +14,7 @@
  */
 
 import type { Aggregator, DirectConnectStatus, DirectPostFacts, DirectPublishInput, DirectPublishResult, TransportChannelRules } from "./transport.js";
-import { threadReplies, type Platform, type PlatformRender } from "./types.js";
+import { threadReplies, type MediaAsset, type Platform, type PlatformRender } from "./types.js";
 import {
   createPost,
   getAnalytics,
@@ -34,6 +34,7 @@ import { youtubeDescription, youtubeSafeText } from "./youtube.js";
 import { isAiGeneratedAsset } from "./instagram-transport.js";
 import { getErrorMessage } from "./error-message.js";
 import { SENDS_FIRST_COMMENT } from "./specs.js";
+import { takesNoGif } from "./media-fit.js";
 import { PublishPreflightError } from "./publish.js";
 
 /**
@@ -363,6 +364,17 @@ function bodyFor(platform: Platform, render: PlatformRender): string {
   return body;
 }
 
+/**
+ * media-fit.ts leaves an animated GIF as it is for a platform with a list of still formats. Refused here, as the direct transports do, before any call.
+ */
+function refuseGif(platform: Platform, media: readonly MediaAsset[]): void {
+  if (takesNoGif(RULES[platform]) && media.some((m) => m.type === "gif")) {
+    throw new PublishPreflightError(
+      `${platform} does not accept animated GIFs. Remove it, attach a still image, or drop ${platform} from the targets.`,
+    );
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /*  The aggregator                                                             */
 /* -------------------------------------------------------------------------- */
@@ -413,9 +425,10 @@ export const zernioAggregator: Aggregator = {
   // written into every `via:zernio:...` leg and the codec rejects capitals.
   displayName: "Zernio",
 
-  /** The fold refusal of bodyFor, from the render alone (no account read, no create). */
-  preflight(platform: Platform, render: PlatformRender): void {
+  /** The refusals of bodyFor and refuseGif (no account read, no create). */
+  preflight(platform: Platform, render: PlatformRender, media: readonly MediaAsset[] = []): void {
     bodyFor(platform, render);
+    refuseGif(platform, media);
   },
 
   platforms(): readonly Platform[] {
@@ -463,6 +476,7 @@ export const zernioAggregator: Aggregator = {
 
   async publishNow(platform: Platform, input: DirectPublishInput): Promise<DirectPublishResult> {
     const content = bodyFor(platform, input.render);
+    refuseGif(platform, input.media);
     const account = await accountFor(platform);
     const media = mediaItems(input);
     const platformSpecificData = platformData(platform, input, media);

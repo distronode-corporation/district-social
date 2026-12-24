@@ -17,7 +17,8 @@ import {
   stripEmDashes,
 } from "../revise.js";
 import { deterministicChecks, isMechanicallyFixable, qaScore, runQa } from "../qa.js";
-import type { Draft, MediaAsset, PlatformRender, QAIssue, QAReport } from "../types.js";
+import type { TransportChannelRules } from "../transport.js";
+import type { Draft, MediaAsset, Platform, PlatformRender, QAIssue, QAReport } from "../types.js";
 import { UNTRUSTED_DATA_RULES } from "../untrusted.js";
 import { anyOf } from "./helpers/matchers.js";
 
@@ -156,6 +157,18 @@ describe("applyMechanicalFixes", () => {
     expect(result.changed).toEqual(["instagram"]);
     expect(draft.renders[0]!.mediaIndices).toEqual([1]);
     expect(issuesFor(draft).some((i) => i.code === "duplicate-media-attach")).toBe(false);
+  });
+
+  it("does not bring back a crop that the size fix removed", () => {
+    const cards = [
+      image({ path: "ai-card-aaa.png", mimeType: "image/png", width: 1080, height: 1080, size: 2 * MB }),
+      image({ path: "ai-card-bbb.png", mimeType: "image/png", width: 1080, height: 1350, size: 100 * 1024 }),
+      image({ path: "ai-card-ccc.png", mimeType: "image/png", width: 1080, height: 1620, size: 100 * 1024 }),
+    ];
+    const draft = draftWith([render({ platform: "bluesky", content: "Hi", mediaIndices: [0, 1, 2] })], cards);
+    applyMechanicalFixes(draft, issuesFor(draft));
+    expect(draft.renders[0]!.mediaIndices).toEqual([1]);
+    expect(issuesFor(draft).some((i) => i.code === "image-too-large")).toBe(false);
   });
 
   it("drops a stored leading copy of the body rather than posting the opening twice", () => {
@@ -297,6 +310,19 @@ describe("applyMechanicalFixes", () => {
       [image({ size: 500 * 1024 }), image({ size: 2 * MB })],
     );
     applyMechanicalFixes(draft, issuesFor(draft));
+    expect(draft.renders[0]!.mediaIndices).toEqual([0]);
+  });
+
+  it("keeps an image QA only warned about when it drops an oversized video beside it", () => {
+    const draft = draftWith(
+      [render({ platform: "threads", content: "Both", mediaIndices: [0, 1] })],
+      [image({ size: 9 * MB }), image({ type: "video", size: 1100 * MB })],
+    );
+    const issues: QAIssue[] = [
+      { severity: "warn", platform: "threads", code: "image-too-large", message: "" },
+      { severity: "fail", platform: "threads", code: "video-too-large", message: "" },
+    ];
+    applyMechanicalFixes(draft, issues);
     expect(draft.renders[0]!.mediaIndices).toEqual([0]);
   });
 
@@ -742,10 +768,57 @@ describe("media rules a rule can decide correctly", () => {
       [image({ size: 9 * MB }), image({ size: 1000 })],
     );
 
-    const out = applyMechanicalFixes(draft, [issue("image-too-large", "twitter")]);
+    const out = applyMechanicalFixes(draft, [{ ...issue("image-too-large", "twitter"), severity: "fail" }]);
 
     expect(draft.renders[0].mediaIndices).toEqual([1]);
     expect(out.applied.join(" ")).toContain("over X / Twitter's file-size limit");
+  });
+
+  it("trims to the limits QA measured against, not to the platform's own", () => {
+    // Facebook allows ten images of 10MB; the route in this report sends one, of 4MB.
+    const draft = draftWith(
+      [render({ platform: "facebook", content: "x", mediaIndices: [0, 1, 2] })],
+      [image({ size: 6 * MB }), image(), image()],
+    );
+    const routed = new Map<Platform, TransportChannelRules>([
+      ["facebook", { maxLength: 5000, countMode: "utf16", maxImages: 2, maxImageBytes: 4 * MB }],
+    ]);
+    const issues = deterministicChecks(draft, null, routed);
+    expect(issues.find((i) => i.code === "too-many-images")?.limit).toBe(2);
+    expect(issues.find((i) => i.code === "image-too-large")?.limit).toBe(4 * MB);
+
+    const out = applyMechanicalFixes(draft, issues);
+
+    // The oversized one goes first, so both that fit are kept and the count is met.
+    expect(draft.renders[0]!.mediaIndices).toEqual([1, 2]);
+    expect(out.applied.join(" ")).toContain("over Facebook's file-size limit");
+    expect(deterministicChecks(draft, null, routed).filter((i) => i.code.startsWith("too-many") || i.code.endsWith("too-large"))).toEqual([]);
+  });
+
+  it("trims to the image count QA measured against", () => {
+    const draft = draftWith([render({ platform: "facebook", content: "x", mediaIndices: [0, 1, 2] })], [image(), image(), image()]);
+    const routed = new Map<Platform, TransportChannelRules>([["facebook", { maxLength: 5000, countMode: "utf16", maxImages: 2 }]]);
+    const out = applyMechanicalFixes(draft, deterministicChecks(draft, null, routed));
+    expect(draft.renders[0]!.mediaIndices).toEqual([0, 1]);
+    expect(out.applied.join(" ")).toContain("trimmed to the 2-image maximum");
+  });
+
+  it("trims a video to the route's limit", () => {
+    const draft = draftWith([render({ platform: "twitter", content: "x", mediaIndices: [0] })], [video({ size: 150 * MB })]);
+    const routed = new Map<Platform, TransportChannelRules>([
+      ["twitter", { maxLength: 280, countMode: "weighted", maxVideoBytes: 100 * MB }],
+    ]);
+    applyMechanicalFixes(draft, deterministicChecks(draft, null, routed));
+    expect(draft.renders[0]!.mediaIndices).toEqual([]);
+  });
+
+  it("⛔ keeps an oversized image that is re-encoded at publish time", () => {
+    // QA only warns about it then: dropping it would lose a picture that is going to be sent.
+    const draft = draftWith([render({ platform: "twitter", content: "x", mediaIndices: [0] })], [image({ size: 9 * MB })]);
+    const warned = issue("image-too-large", "twitter");
+    expect(isMechanicallyFixable(warned)).toBe(false);
+    expect(applyMechanicalFixes(draft, [warned]).changed).toEqual([]);
+    expect(draft.renders[0]!.mediaIndices).toEqual([0]);
   });
 
   it("keeps the failing issue where the platform REQUIRES media", () => {

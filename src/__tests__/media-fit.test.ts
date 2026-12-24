@@ -17,6 +17,7 @@ import {
   type Platform,
   type TransportChannelRules,
 } from "../index.js";
+import { applyMechanicalFixes } from "../revise.js";
 import { rejectingWith } from "./helpers/rejection.js";
 
 /**
@@ -115,6 +116,23 @@ describe("fitForTransport", () => {
     expect(fitter).toHaveBeenCalledWith(expect.objectContaining({ formats: ["image/jpeg"] }));
   });
 
+  it("does not turn an animated GIF into a still for its format", async () => {
+    const fitter = vi.fn((req: MediaFitRequest) => Promise.resolve(req.asset));
+    setMediaFitter(fitter);
+    const gif = asset({ type: "gif", mimeType: "image/gif", path: "/tmp/loop.gif" });
+    const stills = rules({ maxImageBytes: 8 * MB, imageFormats: ["image/jpeg", "image/png"] });
+    expect(await fitForTransport([gif], stills)).toEqual([gif]);
+    // Nor for its size: the transport refuses the original, whether or not a fit would work now.
+    const big = { ...gif, size: 9 * MB };
+    expect(await fitForTransport([big], stills)).toEqual([big]);
+    expect(fitter).not.toHaveBeenCalled();
+
+    // A route that takes GIFs still gets one that fits.
+    await fitForTransport([big], rules({ maxImageBytes: 8 * MB }));
+    await fitForTransport([big], rules({ maxImageBytes: 8 * MB, imageFormats: ["image/jpeg", "image/gif"] }));
+    expect(fitter).toHaveBeenCalledTimes(2);
+  });
+
   it("does not touch a PNG on a platform that accepts PNG", async () => {
     const fitter = vi.fn();
     setMediaFitter(fitter);
@@ -205,6 +223,28 @@ describe("the image-too-large gate", () => {
     const issues = imageIssues(draftWith(5 * MB));
     expect(issues).toHaveLength(1);
     expect(issues[0].severity).toBe("fail");
+  });
+
+  it.each([1 * MB, 5 * MB])("fails a %i byte GIF by name on a route that takes none, and promises no re-encoding", (size) => {
+    setMediaFitter((req) => Promise.resolve(req.asset));
+    const draft = draftWith(size);
+    draft.source.media[0]!.type = "gif";
+    const found = (imageFormats?: string[]) =>
+      deterministicChecks(draft, null, routed(transport("bluesky", { maxImageBytes: 2 * MB, ...(imageFormats ? { imageFormats } : {}) })))
+        .filter((i) => i.code === "gif-unsupported" || i.code === "image-too-large")
+        .map((i) => `${i.severity} ${i.code}`);
+    expect(found(["image/jpeg"])).toEqual(["fail gif-unsupported"]);
+    expect(found()).toEqual(size > 2 * MB ? ["warn image-too-large"] : []);
+  });
+
+  it("lets Fix keep a still that is re-encoded at publish, beside a GIF that is refused", () => {
+    setMediaFitter((req) => Promise.resolve(req.asset));
+    const draft = draftWith(5 * MB);
+    draft.source.media.push(asset({ type: "gif", mimeType: "image/gif", size: 5 * MB, path: "/tmp/loop.gif" }));
+    draft.renders[0]!.mediaIndices = [0, 1];
+    const issues = deterministicChecks(draft, null, routed(transport("bluesky", { maxImageBytes: 2 * MB, imageFormats: ["image/jpeg"] })));
+    applyMechanicalFixes(draft, issues);
+    expect(draft.renders[0]!.mediaIndices).toEqual([0, 1]);
   });
 
   it("still FAILS hard when a transport is registered but no re-encoder is wired", () => {

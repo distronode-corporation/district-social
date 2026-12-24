@@ -62,11 +62,19 @@ export function hasMediaFitter(): boolean {
   return _fitter !== null;
 }
 
+/** Whether a route lists the image formats it takes, and GIF is not one of them. */
+export function takesNoGif(rules: TransportChannelRules | undefined): boolean {
+  return Boolean(rules?.imageFormats?.length && !rules.imageFormats.includes("image/gif"));
+}
+
 function needsWork(asset: MediaAsset, rules: TransportChannelRules): boolean {
   if (asset.type === "video") return false; // Video re-encoding is out of scope.
+  // ⛔ A GIF is never fitted for a route that takes none, whatever its size: that would publish
+  // a still of an animation. The transport refuses it by name, and has to get the original, so
+  // that the answer does not hang on its size or on a fit that failed just then.
+  if (asset.type === "gif" && takesNoGif(rules)) return false;
   if (rules.maxImageBytes && asset.size > rules.maxImageBytes) return true;
-  if (rules.imageFormats?.length && !rules.imageFormats.includes(asset.mimeType)) return true;
-  return false;
+  return Boolean(rules.imageFormats?.length && !rules.imageFormats.includes(asset.mimeType));
 }
 
 /**
