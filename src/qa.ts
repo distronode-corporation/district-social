@@ -664,6 +664,23 @@ export function deterministicChecks(
         }
       }
     }
+    // The route's image formats. A fitter converts anything outside the list at publish time, so
+    // this speaks only where none is wired. A warning, not a fail: a route's list can be narrower
+    // than what the carrier takes. A GIF on a route that takes none is reported above.
+    const formats = fittingRules.get(p)?.imageFormats;
+    if (formats?.length && !hasMediaFitter()) {
+      const accepted = formats.map((f) => f.replace("image/", "").toUpperCase()).join(" or ");
+      for (const m of imgs) {
+        if (m!.type === "gif" || formats.includes(m!.mimeType)) continue;
+        issues.push({
+          severity: "warn",
+          platform: p,
+          code: "image-format",
+          message: `image ${m!.path.split("/").pop()} is ${m!.mimeType}, but the route for this ${s.displayName} post lists ${accepted} only, and no media fitter is set up to convert it, so ${s.displayName} may refuse it`,
+          fix: `Attach the image as ${accepted} for ${s.displayName}.`,
+        });
+      }
+    }
     // Same sourcing rule as `video-too-long` above; see its comment.
     //
     // ⚠️ Stays a hard `fail` whichever number wins, unlike `image-too-large`.
@@ -1329,6 +1346,7 @@ const NON_TEXT_FIX_CODES = new Set([
   // Which asset a platform sends is a media selection, not copy.
   "video-unsupported",
   "gif-unsupported",
+  "image-format",
   // Attaching a visual is not something rewriting the copy can achieve.
   "brand-media-missing",
   "render-media-missing",

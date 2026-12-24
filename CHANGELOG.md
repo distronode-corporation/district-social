@@ -12,6 +12,12 @@ in the version bump, before the tag.
 
 ## [Unreleased]
 
+### Added
+
+- **QA warns about an image format the route does not list** (`image-format`) where the host has
+  no media fitter to convert it. A WebP for Pinterest passed QA there and was then refused at
+  publish (#60).
+
 ### Changed
 
 - The Bluesky link pattern reads the bare domain from a positional capture group instead of a
