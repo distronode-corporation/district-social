@@ -7,7 +7,6 @@
   },
   "defaults": {
     "platforms": ["instagram", "facebook", "threads", "twitter", "linkedin", "bluesky"],
-    "youtubeVisibility": "public",
     "youtubeCategoryId": "28"
   }
 }

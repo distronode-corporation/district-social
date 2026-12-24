@@ -49,6 +49,14 @@ in the version bump, before the tag.
   was being read, the leg was taken for refused and went out again on the next tick, although
   the first post may be live. Both now read as an unknown outcome, as they do for every other
   client, so the leg is marked failed for the operator to check (#62).
+- **`defaults.youtubeVisibility` in the CLI's `config.json` reaches the engine.** `wireEngineEnv`
+  never passed it on, so a tool that runs the engine in process with `private` or `unlisted`
+  there, and no `SOCIALMETA_YOUTUBE_VISIBILITY` set, uploaded public videos on the direct route.
+  The variable still wins when it is set and not blank. A value in use that is not `public`,
+  `unlisted` or `private` now stops `wireEngineEnv` with an error, from either place, instead of
+  uploading as public. `config.example.json` no longer sets the key; a `config.json` copied from
+  the earlier template says `public`, which now counts as your choice: set `private` or
+  `unlisted` if you did not mean it.
 
 ## [0.2.0] - 2026-12-07
 
