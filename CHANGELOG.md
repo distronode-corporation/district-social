@@ -24,6 +24,12 @@ in the version bump, before the tag.
   named one, and the response-shape tests build their bigint values with `BigInt()` instead of
   bigint literals, so the sources also compile for an ES2017 target. No behaviour change.
 
+### Removed
+
+- The internal reads of an account's recent posts (`recent-posts.ts` and the `listRecent*`
+  functions of X, Bluesky, Threads, Pinterest, Facebook and Instagram). Nothing in the package
+  called them and the package never exported them, so no import changes (#61).
+
 ### Fixed
 
 - **QA holds an image to the limit of the route that sends it.** With no media fitter wired,

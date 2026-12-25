@@ -143,12 +143,6 @@ export const getProfileOutput = z.looseObject({
   postsCount: optNumber,
 });
 
-/** com.atproto.repo.listRecords. A record's value is the record itself, any object. */
-export const listRecordsOutput = z.looseObject({
-  cursor: optString,
-  records: z.array(z.looseObject({ uri: atUri, cid: nonEmpty, value: z.record(z.string(), z.unknown()) })),
-});
-
 /** com.atproto.identity.resolveHandle. */
 export const resolveHandleOutput = z.looseObject({ did });
 

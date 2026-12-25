@@ -29,7 +29,6 @@
  * Engine rules apply: relative imports only.
  */
 
-import type { RecentPostsPage } from "./recent-posts.js";
 import { retryAfterHeader } from "./retry.js";
 import { vendorFetch, vendorText, type VendorFetchOptions } from "./vendor-fetch.js";
 import { shape } from "./http/shape.js";
@@ -188,7 +187,7 @@ async function request(
 
 function withQuery(path: string, params: Record<string, string | undefined>): string {
   const entries = Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined);
-  // No empty-entries case: both callers (listBoards, listRecentPins) pass page_size.
+  // No empty-entries case: the one caller (listBoards) passes page_size.
   return `${path}?${new URLSearchParams(entries).toString()}`;
 }
 
@@ -443,39 +442,4 @@ export async function getFollowerCount(): Promise<{ followers: number }> {
     );
   }
   return { followers: raw };
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Recent pins (the agent publish's crash check)                              */
-/* -------------------------------------------------------------------------- */
-
-const RECENT_PINS_PAGE_SIZE = 25;
-
-/**
- * `GET /pins`, the authenticated account's own Pins, first page only, for the
- * agent publish's crash check. Pinterest documents no order for this list, so
- * the page says so (`unordered`), and windowCovers proves the window only when
- * there are no further pages.
- */
-export async function listRecentPins(): Promise<RecentPostsPage> {
-  const s = shape("pinterest", "GET /pins");
-  const page = s.obj(await request("GET", withQuery("/pins", { page_size: String(RECENT_PINS_PAGE_SIZE) })), "(body)");
-  const posts = s.optEach(page.items, "items", (item, at) => {
-    const p = s.obj(item, at);
-    const createdAt = s.optStr(p.created_at, `${at}.created_at`);
-    return {
-      id: s.id(p.id, `${at}.id`),
-      texts: [s.optStr(p.description, `${at}.description`), s.optStr(p.title, `${at}.title`)].filter(
-        (t): t is string => t !== undefined,
-      ),
-      // Pinterest's created_at is UTC with no offset (`2026-11-08T05:00:00`).
-      createdAt: createdAt ? toUtcIso(createdAt) : null,
-    };
-  });
-  return { posts, more: Boolean(s.optStr(page.bookmark, "bookmark")), unordered: true };
-}
-
-function toUtcIso(value: string): string | null {
-  const t = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(value) ? value : `${value}Z`).getTime();
-  return Number.isNaN(t) ? null : new Date(t).toISOString();
 }

@@ -23,7 +23,6 @@
 
 import { createHash } from "node:crypto";
 import { getErrorMessage } from "./error-message.js";
-import type { RecentPostsPage } from "./recent-posts.js";
 // The engine's own capped reader (read-capped.ts), shared with media-fetch.ts.
 import { readCappedBody } from "./read-capped.js";
 import {
@@ -708,41 +707,5 @@ export async function getProfile(actor?: string): Promise<BlueskyProfile> {
     };
   } catch (err) {
     throw wrapError(err, "GET", "app.bsky.actor.getProfile");
-  }
-}
-
-/** How many of the newest records one crash-check read asks for. */
-const RECENT_RECORDS_LIMIT = 25;
-
-/**
- * `com.atproto.repo.listRecords` on the account's own `app.bsky.feed.post`
- * collection, newest first (the repo's TID record keys sort by time), for the
- * agent publish's crash check. A reply is kept with no text: it never matches
- * a root, but it still counts toward proving how far back the read reached.
- */
-export async function listRecentPosts(): Promise<RecentPostsPage> {
-  const agent = await getAgent();
-  const repo = agent.did;
-  if (!repo) {
-    throw new BlueskyError(0, "the session has no did (login did not complete)", "GET", "com.atproto.repo.listRecords");
-  }
-  try {
-    const res = await agent.listRecords({
-      repo,
-      collection: "app.bsky.feed.post",
-      limit: RECENT_RECORDS_LIMIT,
-    });
-    const posts = res.records.map((r) => {
-      const value = r.value as { text?: unknown; createdAt?: unknown; reply?: unknown };
-      const createdAt = typeof value.createdAt === "string" ? new Date(value.createdAt) : null;
-      return {
-        id: r.uri,
-        texts: !value.reply && typeof value.text === "string" ? [value.text] : [],
-        createdAt: createdAt && !Number.isNaN(createdAt.getTime()) ? createdAt.toISOString() : null,
-      };
-    });
-    return { posts, more: Boolean(res.cursor) };
-  } catch (err) {
-    throw wrapError(err, "GET", "com.atproto.repo.listRecords");
   }
 }

@@ -4,7 +4,6 @@
 
 import { createHmac } from "node:crypto";
 
-import { graphTime, type RecentPostsPage } from "../recent-posts.js";
 import { retryAfterHeader } from "./retry.js";
 import { vendorFetch, vendorText, type VendorFetchOptions } from "./vendor-fetch.js";
 import { shape, type Shape } from "./shape.js";
@@ -731,79 +730,4 @@ export async function getFacebookFollowers(): Promise<{ followers: number }> {
     );
   }
   return { followers: raw };
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Recent posts (the agent publish's crash check)                             */
-/* -------------------------------------------------------------------------- */
-
-/** How many of the newest posts one crash-check read asks for. */
-export const RECENT_POSTS_LIMIT = 25;
-
-/**
- * One page of a Graph post list, every field read through `s`: `id` is
- * required (a post with no id cannot be matched), the text, time and permalink
- * fields are optional strings, and `paging.next` an optional string.
- */
-function recentPage(s: Shape, parsed: unknown, idOf: (id: string) => string): RecentPostsPage {
-  const res = graphBody(s, parsed);
-  const posts = s.optEach(res.data, "data", (item, at) => {
-    const r = s.obj(item, at);
-    const text = (key: string) => s.optStr(r[key], `${at}.${key}`);
-    const url = text("permalink_url") ?? text("permalink");
-    return {
-      id: idOf(s.id(r.id, `${at}.id`)),
-      texts: [text("message"), text("description"), text("caption")].filter((t): t is string => t !== undefined),
-      createdAt: graphTime(text("created_time") ?? text("timestamp")),
-      ...(url ? { url } : {}),
-    };
-  });
-  const next = s.optStr(s.optObj(res.paging, "paging")?.next, "paging.next");
-  return { posts, more: Boolean(next) };
-}
-
-/**
- * `GET /{page-id}/published_posts`: the Page's own feed stories since `since`,
- * newest first (Graph's `since` takes a unix time). Photo posts are feed
- * stories too, so this covers `/feed` and `/photos` publishes; a Reel is not,
- * see listRecentPageReels.
- */
-export async function listRecentPagePosts(since: Date): Promise<RecentPostsPage> {
-  const creds = await metaCredentials();
-  const res = await graphRequest(`${creds.pageId}/published_posts`, {
-    params: {
-      fields: "id,message,created_time,permalink_url",
-      since: Math.floor(since.getTime() / 1000),
-      limit: RECENT_POSTS_LIMIT,
-    },
-    accessToken: creds.pageToken,
-    appSecret: creds.appSecret,
-  });
-  return recentPage(metaShape("GET :page-id/published_posts"), res, (id) => id);
-}
-
-/**
- * `GET /{page-id}/video_reels`: the Page's Reels, newest first. The ids come
- * back as facebook-transport.ts stores a Reel's ref (`reel:{video-id}`).
- */
-export async function listRecentPageReels(): Promise<RecentPostsPage> {
-  const creds = await metaCredentials();
-  const res = await graphRequest(`${creds.pageId}/video_reels`, {
-    params: { fields: "id,description,created_time,permalink_url", limit: RECENT_POSTS_LIMIT },
-    accessToken: creds.pageToken,
-    appSecret: creds.appSecret,
-  });
-  return recentPage(metaShape("GET :page-id/video_reels"), res, (id) => `reel:${id}`);
-}
-
-/** `GET /{ig-user-id}/media`: the Instagram account's posts and Reels, newest first. */
-export async function listRecentInstagramMedia(): Promise<RecentPostsPage> {
-  const creds = await metaCredentials();
-  if (!creds.igUserId) throw new Error("instagram: no Instagram account is linked to the Page (igUserId)");
-  const res = await graphRequest(`${creds.igUserId}/media`, {
-    params: { fields: "id,caption,timestamp,permalink", limit: RECENT_POSTS_LIMIT },
-    accessToken: creds.pageToken,
-    appSecret: creds.appSecret,
-  });
-  return recentPage(metaShape("GET :ig-user-id/media"), res, (id) => id);
 }

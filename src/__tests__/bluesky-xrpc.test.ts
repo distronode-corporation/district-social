@@ -966,24 +966,6 @@ describe("the Agent's methods", () => {
     await expect(agent.getProfile("x")).rejects.toThrow("at body.did: expected a value of the documented format, got a string");
   });
 
-  it("listRecords: sends repo, collection and limit, and answers records and cursor", async () => {
-    const records = [{ uri: `at://${DID}/app.bsky.feed.post/1`, cid: "c", value: { text: "hi" } }];
-    const { agent, server } = await agentFor({ "com.atproto.repo.listRecords": () => json({ records, cursor: "next" }) });
-
-    await expect(agent.listRecords({ repo: DID, collection: "app.bsky.feed.post", limit: 25 })).resolves.toEqual({ records, cursor: "next" });
-    const params = server.calls("com.atproto.repo.listRecords")[0]!.url.searchParams;
-    expect([params.get("repo"), params.get("collection"), params.get("limit")]).toEqual([DID, "app.bsky.feed.post", "25"]);
-  });
-
-  it("listRecords: refuses a record whose value is not an object", async () => {
-    const { agent } = await agentFor({
-      "com.atproto.repo.listRecords": () => json({ records: [{ uri: `at://${DID}/app.bsky.feed.post/1`, cid: "c", value: "text" }] }),
-    });
-    await expect(agent.listRecords({ repo: DID, collection: "c", limit: 1 })).rejects.toThrow(
-      "at body.records[0].value: expected a record, got a string",
-    );
-  });
-
   it("resolveHandle: refuses an answer with no did", async () => {
     const { agent } = await agentFor({ "com.atproto.identity.resolveHandle": () => json({}) });
     await expect(agent.resolveHandle("x")).rejects.toThrow("at body.did: expected a string, got missing");
