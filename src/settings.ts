@@ -82,7 +82,7 @@ export interface EngineDefaults {
   youtubeCategoryId: string;
 }
 
-const YOUTUBE_VISIBILITIES = ["public", "unlisted", "private"] as const;
+export const YOUTUBE_VISIBILITIES = ["public", "unlisted", "private"] as const;
 
 /**
  * `SOCIALMETA_YOUTUBE_VISIBILITY`, falling back to "public".

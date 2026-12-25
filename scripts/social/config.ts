@@ -9,6 +9,7 @@ import {
   ANTHROPIC_IDENTITY_TOKEN_FILE_ENV,
   SOCIAL_HQ_ID_TOKEN_SA_ENV,
 } from "../../src/anthropic-wif.js";
+import { YOUTUBE_VISIBILITIES } from "../../src/settings.js";
 
 /**
  * This package's directory. Anchors config.json, so the CLI works from any
@@ -36,7 +37,8 @@ export interface SocialHqConfig {
   defaults: {
     platforms: string[];
     subreddit?: string;
-    youtubeVisibility: "public" | "unlisted" | "private";
+    /** Who can see an uploaded video. Absent: nobody chose, and the engine's own default holds. See wireYoutubeVisibility. */
+    youtubeVisibility?: "public" | "unlisted" | "private";
     youtubeCategoryId: string;
   };
   /**
@@ -152,7 +154,34 @@ export function wireEngineEnv(opts: WireEngineOptions = {}): void {
   if (!process.env.SOCIALMETA_DEFAULT_SUBREDDIT && cfg.defaults.subreddit) {
     process.env.SOCIALMETA_DEFAULT_SUBREDDIT = cfg.defaults.subreddit;
   }
+  wireYoutubeVisibility(cfg);
   wireAnthropicWif(cfg.anthropicWif);
+}
+
+/**
+ * config.json's `defaults.youtubeVisibility` into SOCIALMETA_YOUTUBE_VISIBILITY.
+ * The variable wins when it is set, a blank one counts as not set, and with
+ * neither the engine's own default holds.
+ *
+ * ⛔ A VALUE THAT IS NOT A VISIBILITY THROWS, from either place. The engine reads
+ * one it does not know as "public" on the direct route, because a publish must
+ * not fail on a typo; a misspelled "private" would put the video in front of
+ * everyone. This runs before any publish, so it can refuse instead.
+ */
+function wireYoutubeVisibility(cfg: SocialHqConfig): void {
+  const name = "SOCIALMETA_YOUTUBE_VISIBILITY";
+  const env = process.env[name]?.trim();
+  const value: unknown = env || cfg.defaults?.youtubeVisibility;
+  if (value === undefined) return;
+  // Read as the engine reads its variable: any case, spaces around it.
+  const match = YOUTUBE_VISIBILITIES.find((v) => typeof value === "string" && v === value.trim().toLowerCase());
+  if (!match) {
+    throw new Error(
+      `${env ? name : "config.json defaults.youtubeVisibility"} is ${JSON.stringify(value)}: ` +
+        "expected public, unlisted or private.",
+    );
+  }
+  if (!env) process.env[name] = match;
 }
 
 /**

@@ -30,6 +30,14 @@ vi.mock("node:fs", () => {
   return { default: fs, ...fs };
 });
 
+/** The direct route's upload call: what reaches it is what YouTube would be sent. */
+const insertVideo = vi.hoisted(() => vi.fn());
+
+vi.mock("../../../src/youtube.js", async (importActual) => ({
+  ...(await importActual<typeof import("../../../src/youtube.js")>()),
+  insertVideo,
+}));
+
 const SOCIAL_DIR = path.resolve(__dirname, "..");
 const CONFIG_PATH = path.join(SOCIAL_DIR, "config.json");
 
@@ -45,7 +53,7 @@ const BASE = {
   },
 };
 
-const ENGINE_VARS = ["VERTEX_PROJECT_ID", "SOCIALMETA_DEFAULT_SUBREDDIT"] as const;
+const ENGINE_VARS = ["VERTEX_PROJECT_ID", "SOCIALMETA_DEFAULT_SUBREDDIT", "SOCIALMETA_YOUTUBE_VISIBILITY"] as const;
 
 /** The engine's WIF variables (src/anthropic-wif.ts) the anthropicWif block becomes. */
 const WIF_VARS = [
@@ -159,6 +167,7 @@ describe("wireEngineEnv", () => {
     wireEngineEnv();
     expect(process.env.VERTEX_PROJECT_ID).toBe("cfg-project");
     expect(process.env.SOCIALMETA_DEFAULT_SUBREDDIT).toBe("saas");
+    expect(process.env.SOCIALMETA_YOUTUBE_VISIBILITY).toBe("public");
     // No model or location is bridged any more: text runs on Claude (claude.ts).
     for (const name of RETIRED_VARS) expect(process.env[name]).toBeUndefined();
   });
@@ -167,16 +176,17 @@ describe("wireEngineEnv", () => {
     writeConfig(BASE);
     vi.stubEnv("VERTEX_PROJECT_ID", "p");
     vi.stubEnv("SOCIALMETA_DEFAULT_SUBREDDIT", "s");
+    vi.stubEnv("SOCIALMETA_YOUTUBE_VISIBILITY", "unlisted");
     const { wireEngineEnv } = await load();
     wireEngineEnv();
-    expect(ENGINE_VARS.map((n) => process.env[n])).toEqual(["p", "s"]);
+    expect(ENGINE_VARS.map((n) => process.env[n])).toEqual(["p", "s", "unlisted"]);
   });
 
   it("leaves a variable unset when the config has no value for it", async () => {
     writeConfig({
       ...BASE,
       vertex: { project: "" },
-      defaults: { ...BASE.defaults, subreddit: undefined },
+      defaults: { ...BASE.defaults, subreddit: undefined, youtubeVisibility: undefined },
     });
     const { wireEngineEnv } = await load();
     wireEngineEnv();
@@ -200,6 +210,106 @@ describe("wireEngineEnv", () => {
     expect(wireSecrets).toHaveBeenCalledTimes(1);
     expect(process.env.VERTEX_PROJECT_ID).toBe("cfg-project");
   });
+});
+
+describe("wireEngineEnv: defaults.youtubeVisibility", () => {
+  const VISIBILITY = "SOCIALMETA_YOUTUBE_VISIBILITY";
+
+  function configWith(youtubeVisibility: unknown) {
+    writeConfig({ ...BASE, defaults: { ...BASE.defaults, youtubeVisibility } });
+  }
+
+  /** Wires the engine, publishes a video on the direct route, and answers the privacyStatus it asked for. */
+  async function uploadedAs(): Promise<unknown> {
+    const { wireEngineEnv } = await load();
+    wireEngineEnv();
+    const { youtubeTransport } = await import("../../../src/youtube-transport.js");
+    await youtubeTransport.publishNow({
+      render: { platform: "youtube", content: "A demo", mediaIndices: [0] },
+      media: [
+        { path: "/tmp/clip.mp4", type: "video", mimeType: "video/mp4", size: 1, url: "https://cdn.example.com/clip.mp4" },
+      ],
+      draftId: "draft-1",
+      destination: { title: "A demo" },
+    });
+    expect(insertVideo).toHaveBeenCalledTimes(1);
+    return (insertVideo.mock.calls[0]?.[0] as { privacyStatus: unknown }).privacyStatus;
+  }
+
+  beforeEach(() => {
+    insertVideo.mockReset().mockResolvedValue({ id: "vid-1" });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(new Uint8Array([1])))));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["private", "unlisted", "public"])("uploads as %s on the direct route when config.json says so", async (value) => {
+    configWith(value);
+    expect(await uploadedAs()).toBe(value);
+  });
+
+  it("reads the config value as the engine reads its variable: any case, spaces around it", async () => {
+    configWith(" Private ");
+    expect(await uploadedAs()).toBe("private");
+  });
+
+  it.each([
+    ["private", "public"],
+    ["public", "private"],
+    [" PRIVATE ", "public"],
+  ])("lets the variable %j win over a config value of %j", async (env, config) => {
+    vi.stubEnv(VISIBILITY, env);
+    configWith(config);
+    expect(await uploadedAs()).toBe(env.trim().toLowerCase());
+    expect(process.env[VISIBILITY]).toBe(env);
+  });
+
+  it.each([[""], ["   "]])("takes a blank variable (%j) as not set, so the config value holds", async (env) => {
+    vi.stubEnv(VISIBILITY, env);
+    configWith("private");
+    expect(await uploadedAs()).toBe("private");
+  });
+
+  it("leaves the engine's own default when neither is set", async () => {
+    configWith(undefined);
+    expect(await uploadedAs()).toBe("public");
+    expect(process.env[VISIBILITY]).toBeUndefined();
+  });
+
+  it("needs no defaults block when the environment sets the subreddit", async () => {
+    const { defaults: _omitted, ...noDefaults } = BASE;
+    writeConfig(noDefaults);
+    vi.stubEnv("SOCIALMETA_DEFAULT_SUBREDDIT", "s");
+    const { wireEngineEnv } = await load();
+    wireEngineEnv();
+    expect(process.env[VISIBILITY]).toBeUndefined();
+  });
+
+  it.each([["prviate"], [""], ["  "], [null], [true], [["private"]]])(
+    "refuses a config value that is not a visibility: %j",
+    async (value) => {
+      configWith(value);
+      const { wireEngineEnv } = await load();
+      expect(() => wireEngineEnv()).toThrow(
+        `config.json defaults.youtubeVisibility is ${JSON.stringify(value)}: expected public, unlisted or private.`,
+      );
+      expect(process.env[VISIBILITY]).toBeUndefined();
+    },
+  );
+
+  it.each([["private"], [undefined]])(
+    "refuses a misspelled variable, which the engine would read as public (config value %j)",
+    async (config) => {
+      vi.stubEnv(VISIBILITY, "prviate");
+      configWith(config);
+      const { wireEngineEnv } = await load();
+      expect(() => wireEngineEnv()).toThrow(
+        'SOCIALMETA_YOUTUBE_VISIBILITY is "prviate": expected public, unlisted or private.',
+      );
+    },
+  );
 });
 
 describe("readApiConfig", () => {

@@ -234,11 +234,30 @@ facet detection in `bluesky-richtext.ts` and response schemas in
 ## Running the engine in process: `wireEngineEnv` and Claude auth
 
 The CLI calls no model: the API's host does. A tool that runs the engine in
-process reads `config.json` through `wireEngineEnv({ wireSecrets })`, which copies `vertex.project` and
-`defaults.subreddit` into the variables the engine reads (`VERTEX_PROJECT_ID`,
-`SOCIALMETA_DEFAULT_SUBREDDIT`) without overwriting any already set. There is
+process reads `config.json` through `wireEngineEnv({ wireSecrets })`, which copies `vertex.project`,
+`defaults.subreddit` and `defaults.youtubeVisibility` into the variables the
+engine reads (`VERTEX_PROJECT_ID`, `SOCIALMETA_DEFAULT_SUBREDDIT`,
+`SOCIALMETA_YOUTUBE_VISIBILITY`) without overwriting any already set. There is
 no default Vertex project: set `VERTEX_PROJECT_ID` (or `vertex.project`) for
 video.
+
+Who can see a video uploaded on the direct YouTube route is, first found wins:
+
+1. `SOCIALMETA_YOUTUBE_VISIBILITY`, unless it is blank;
+2. `config.json`'s `defaults.youtubeVisibility`;
+3. the engine's own default, `public`.
+
+Both take `public`, `unlisted` or `private`. ⛔ Any other value in the one that
+is used, a blank one in `config.json` included, stops `wireEngineEnv` with an
+error, so a misspelled `private` never becomes a public upload.
+`config.example.json` sets no visibility: add the key to choose one. An upload
+through Zernio reads neither and is always private. These settings are for an
+engine in your own process; a draft published through the API uses the API
+host's own.
+
+The first `wireEngineEnv` call holds for the life of the process: a value it
+copied then counts as already set, so a later change to `config.json` needs a
+restart.
 
 The text model runs on Claude. Without an `anthropicWif` block in
 `config.json` it uses `ANTHROPIC_API_KEY` through the host's secret reader
