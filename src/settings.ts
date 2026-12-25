@@ -85,7 +85,10 @@ export interface EngineDefaults {
 export const YOUTUBE_VISIBILITIES = ["public", "unlisted", "private"] as const;
 
 /**
- * `SOCIALMETA_YOUTUBE_VISIBILITY`, falling back to "public".
+ * `SOCIALMETA_YOUTUBE_VISIBILITY`, or undefined when nobody chose one: absent,
+ * blank, or not one of the three values. Each route decides what that means.
+ * The direct upload is public (`defaults()` below); one routed through Zernio
+ * is private (zernio-aggregator.ts).
  *
  * ⚠️ PARSE AND FALL BACK, NEVER THROW. This is read on the publish path, and a
  * typo in an env var must not be able to fail a publish — the same reasoning
@@ -104,16 +107,16 @@ export const YOUTUBE_VISIBILITIES = ["public", "unlisted", "private"] as const;
  * failure than the previous one (a test making a real upload public), but it is
  * silent, so it belongs in the deploy checklist rather than only here.
  */
-function youtubeVisibility(): EngineDefaults["youtubeVisibility"] {
+export function youtubeVisibilitySetting(): EngineDefaults["youtubeVisibility"] | undefined {
   const raw = process.env.SOCIALMETA_YOUTUBE_VISIBILITY?.trim().toLowerCase();
   const match = YOUTUBE_VISIBILITIES.find((v) => v === raw);
   if (raw && !match) {
     console.warn(
       `[district-social] SOCIALMETA_YOUTUBE_VISIBILITY="${raw}" is not one of ` +
-        `${YOUTUBE_VISIBILITIES.join("|")}; falling back to "public"`,
+        `${YOUTUBE_VISIBILITIES.join("|")}; ignored: a direct upload is public, one through Zernio private`,
     );
   }
-  return match ?? "public";
+  return match;
 }
 
 export function defaults(): EngineDefaults {
@@ -121,7 +124,7 @@ export function defaults(): EngineDefaults {
     platforms: ["instagram", "facebook", "threads", "twitter", "linkedin", "bluesky"],
     subreddit: process.env.SOCIALMETA_DEFAULT_SUBREDDIT || undefined,
     pinterestBoard: process.env.SOCIALMETA_DEFAULT_PINTEREST_BOARD || undefined,
-    youtubeVisibility: youtubeVisibility(),
+    youtubeVisibility: youtubeVisibilitySetting() ?? "public",
     youtubeCategoryId: "28",
   };
 }

@@ -33,6 +33,7 @@ import {
 import { youtubeDescription, youtubeSafeText } from "./youtube.js";
 import { isAiGeneratedAsset } from "./instagram-transport.js";
 import { getErrorMessage } from "./error-message.js";
+import { youtubeVisibilitySetting } from "./settings.js";
 import { SENDS_FIRST_COMMENT } from "./specs.js";
 import { takesNoGif } from "./media-fit.js";
 import { PublishPreflightError } from "./publish.js";
@@ -264,10 +265,10 @@ function platformData(
     case "youtube":
       return {
         ...(d.title ? { title: [...youtubeSafeText(d.title)].slice(0, 100).join("") } : {}),
-        // ⛔ Never `public`. The direct YouTube transport is deliberately
-        // conservative about visibility for the same reason: an upload that goes
-        // out public cannot be un-seen, and a private one can always be promoted.
-        visibility: "private",
+        // A visibility the operator set holds here as on the direct route. With
+        // none set the two differ: this route stays private, since a private
+        // upload can still be made public and a public one cannot be un-seen.
+        visibility: youtubeVisibilitySetting() ?? "private",
       };
     case "tiktok":
       return {

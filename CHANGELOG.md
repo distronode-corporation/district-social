@@ -63,6 +63,16 @@ in the version bump, before the tag.
   uploading as public. `config.example.json` no longer sets the key; a `config.json` copied from
   the earlier template says `public`, which now counts as your choice: set `private` or
   `unlisted` if you did not mean it.
+- **A YouTube upload routed through Zernio honours `SOCIALMETA_YOUTUBE_VISIBILITY`.** It was
+  always uploaded private, whatever the setting said, and reported as published. With the
+  setting at `public`, `unlisted` or `private`, that value is now used. With it absent or not
+  one of these, an upload on this route stays private as before; the direct route is
+  unchanged, and public in that case (#58). **Before upgrading**, check both places on the
+  machine that publishes: uploads through Zernio, private until now, become public when
+  `SOCIALMETA_YOUTUBE_VISIBILITY` is `public`, or when it is not set and `config.json` says
+  `public`, as one copied from the earlier template does. The variable wins, so with it at
+  `public` a change to `config.json` alone does nothing. Set the one in use to `private`, or
+  remove both, and restart the process.
 
 ## [0.2.0] - 2026-12-07
 

@@ -2,8 +2,16 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { timezone, defaults, vertexVideoConfig, setEngineDeployment, engineDeployment } from "../settings.js";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  timezone,
+  defaults,
+  vertexVideoConfig,
+  setEngineDeployment,
+  engineDeployment,
+  youtubeVisibilitySetting,
+} from "../settings.js";
+import { stringMatching } from "./helpers/matchers.js";
 
 const ENV_KEYS = [
   "VERTEX_PROJECT_ID",
@@ -129,6 +137,20 @@ describe("settings", () => {
       process.env.SOCIALMETA_YOUTUBE_VISIBILITY = "prviate";
       expect(() => defaults()).not.toThrow();
       expect(defaults().youtubeVisibility).toBe("public");
+    });
+
+    it("tells a visibility nobody chose from public, and warns only about a value it cannot read", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      expect(youtubeVisibilitySetting()).toBeUndefined();
+      process.env.SOCIALMETA_YOUTUBE_VISIBILITY = " ";
+      expect(youtubeVisibilitySetting()).toBeUndefined();
+      process.env.SOCIALMETA_YOUTUBE_VISIBILITY = " Public ";
+      expect(youtubeVisibilitySetting()).toBe("public");
+      expect(warn).not.toHaveBeenCalled();
+      process.env.SOCIALMETA_YOUTUBE_VISIBILITY = "pubilc";
+      expect(youtubeVisibilitySetting()).toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(stringMatching(/"pubilc" is not one of public\|unlisted\|private/));
+      warn.mockRestore();
     });
   });
 });
