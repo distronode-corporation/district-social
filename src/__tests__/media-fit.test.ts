@@ -17,6 +17,7 @@ import {
   type Platform,
   type TransportChannelRules,
 } from "../index.js";
+import { isTextFixable } from "../qa.js";
 import { applyMechanicalFixes } from "../revise.js";
 import { rejectingWith } from "./helpers/rejection.js";
 
@@ -235,6 +236,33 @@ describe("the image-too-large gate", () => {
         .map((i) => `${i.severity} ${i.code}`);
     expect(found(["image/jpeg"])).toEqual(["fail gif-unsupported"]);
     expect(found()).toEqual(size > 2 * MB ? ["warn image-too-large"] : []);
+  });
+
+  it.each([
+    ["image/webp", ["image/jpeg", "image/png"], false, 1],
+    ["image/webp", ["image/jpeg", "image/png"], true, 0], // Converted at publish time.
+    ["image/png", ["image/jpeg", "image/png"], false, 0],
+    ["image/webp", undefined, false, 0], // The route lists no formats.
+  ])("%s on a route that lists %j, fitter %s: %i format warnings", (mimeType, imageFormats, fitter, count) => {
+    if (fitter) setMediaFitter((req) => Promise.resolve(req.asset));
+    const draft = draftWith(1 * MB);
+    draft.source.media[0]!.mimeType = mimeType;
+    const found = deterministicChecks(draft, null, routed(transport("bluesky", { ...(imageFormats ? { imageFormats } : {}) })))
+      .filter((i) => i.code === "image-format");
+    expect(found).toHaveLength(count);
+    for (const issue of found) {
+      expect(issue.severity).toBe("warn");
+      expect(issue.message).toContain("lists JPEG or PNG only, and no media fitter is set up");
+      expect(isTextFixable(issue)).toBe(false);
+    }
+  });
+
+  it("names a GIF once on a route that takes none, with no fitter wired", () => {
+    const draft = draftWith(1 * MB);
+    Object.assign(draft.source.media[0]!, { type: "gif", mimeType: "image/gif" });
+    const codes = deterministicChecks(draft, null, routed(transport("bluesky", { imageFormats: ["image/jpeg"] }))).map((i) => i.code);
+    expect(codes).toContain("gif-unsupported");
+    expect(codes).not.toContain("image-format");
   });
 
   it("lets Fix keep a still that is re-encoded at publish, beside a GIF that is refused", () => {
