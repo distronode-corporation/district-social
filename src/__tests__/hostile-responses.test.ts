@@ -169,13 +169,6 @@ const ENDPOINTS: Record<string, Endpoint[]> = {
     { name: "getTweetMetrics", call: () => x.getTweetMetrics("1"), body: { data: { public_metrics: { like_count: 3, reply_count: 0 } } } },
     { name: "getFollowerCount", call: () => x.getFollowerCount(), body: { data: { public_metrics: { followers_count: 5 } } }, required: ["data.public_metrics.followers_count"] },
     {
-      name: "listRecentTweets",
-      call: () => x.listRecentTweets(new Date(T0)),
-      before: [{ data: { id: "9", username: "brand" } }],
-      body: { data: [{ id: "1", text: "t", created_at: T0, note_tweet: { text: "long" } }], meta: { next_token: "n" } },
-      required: ["data.0.id"],
-    },
-    {
       name: "uploadImage INIT",
       call: () => x.uploadImage(new Uint8Array([1]) as Uint8Array<ArrayBuffer>, "image/png"),
       body: { data: { id: "m1", media_key: "3_m1" } },
@@ -215,12 +208,6 @@ const ENDPOINTS: Record<string, Endpoint[]> = {
     { name: "getUserAccount", call: () => pinterest.getUserAccount(), body: { id: "u1", username: "brand" }, required: ["id", "username"] },
     { name: "getPinAnalytics", call: () => pinterest.getPinAnalytics("p1"), body: { all: { lifetime_metrics: { IMPRESSION: 4, SAVE: 1 } } } },
     { name: "getFollowerCount", call: () => pinterest.getFollowerCount(), body: { follower_count: 12 }, required: ["follower_count"] },
-    {
-      name: "listRecentPins",
-      call: () => pinterest.listRecentPins(),
-      body: { items: [{ id: "p1", description: "d", title: "t", created_at: "2026-11-22T09:40:00" }], bookmark: "bm" },
-      required: ["items.0.id"],
-    },
   ],
   linkedin: [
     { name: "getOrganizationUrn", call: () => linkedin.getOrganizationUrn(), body: ORG_ACL },
@@ -275,12 +262,6 @@ const ENDPOINTS: Record<string, Endpoint[]> = {
       body: { data: [{ name: "likes", values: [{ value: 3 }] }, { name: "views", total_value: { value: 9 } }] },
     },
     { name: "getProfile", call: () => threads.getProfile(), body: { id: "u1", username: "brand" }, required: ["id", "username"] },
-    {
-      name: "listRecentThreads",
-      call: () => threads.listRecentThreads(new Date(T0)),
-      body: { data: [{ id: "t1", text: "t", timestamp: "2026-11-22T09:40:00+0000", permalink: "https://t/p" }], paging: { next: "n" } },
-      required: ["data.0.id"],
-    },
   ],
   meta: [
     { name: "getFacebookPostInsights", call: () => meta.getFacebookPostInsights("p_1"), body: { data: [{ name: "post_clicks", values: [{ value: 2 }] }] } },
@@ -297,18 +278,6 @@ const ENDPOINTS: Record<string, Endpoint[]> = {
       body: { followers_count: 10, id: "page-1" },
       required: ["followers_count"],
       refusal: /followers_count missing from the Graph response .* Refusing to report 0/,
-    },
-    {
-      name: "listRecentPagePosts",
-      call: () => meta.listRecentPagePosts(new Date(T0)),
-      body: { data: [{ id: "page-1_1", message: "m", created_time: "2026-11-22T09:40:00+0000", permalink_url: "https://fb/p" }], paging: { next: "n" } },
-      required: ["data.0.id"],
-    },
-    {
-      name: "listRecentInstagramMedia",
-      call: () => meta.listRecentInstagramMedia(),
-      body: { data: [{ id: "ig_1", caption: "c", timestamp: "2026-11-22T09:40:00+0000", permalink: "https://ig/p" }] },
-      required: ["data.0.id"],
     },
   ],
   tiktok: [

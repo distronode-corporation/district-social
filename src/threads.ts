@@ -11,7 +11,6 @@ import {
   readInsightRows,
   TRANSIENT_CODES,
 } from "./meta-graph.js";
-import { graphTime, type RecentPostsPage } from "./recent-posts.js";
 import { retryAfterHeader } from "./retry.js";
 import { vendorFetch, vendorText, type VendorFetchOptions } from "./vendor-fetch.js";
 import { shape, type JsonObject, type Shape } from "./http/shape.js";
@@ -624,35 +623,4 @@ export async function getProfile(): Promise<ThreadsProfile> {
   const creds = await threadsCredentials();
   const { s, body } = threadsBody("GET /me", await request("GET", "/me", { fields: "id,username" }, creds));
   return { id: s.id(body.id, "id"), username: s.id(body.username, "username") };
-}
-
-/** How many of the newest posts one crash-check read asks for. */
-const RECENT_THREADS_LIMIT = 25;
-
-/**
- * `GET /{user-id}/threads`: the account's own top-level posts since `since`,
- * newest first, for the agent publish's crash check. Replies are not on this
- * edge, which is what the check wants: it looks for the root.
- */
-export async function listRecentThreads(since: Date): Promise<RecentPostsPage> {
-  const creds = await threadsCredentials();
-  const parsed = await request(
-    "GET",
-    `/${creds.userId}/threads`,
-    { fields: "id,text,timestamp,permalink", since: Math.floor(since.getTime() / 1000), limit: RECENT_THREADS_LIMIT },
-    creds,
-  );
-  const { s, body: res } = threadsBody("GET /:user-id/threads", parsed);
-  const posts = s.optEach(res.data, "data", (item, at) => {
-    const r = s.obj(item, at);
-    const text = s.optStr(r.text, `${at}.text`);
-    const permalink = s.optStr(r.permalink, `${at}.permalink`);
-    return {
-      id: s.id(r.id, `${at}.id`),
-      texts: text === undefined ? [] : [text],
-      createdAt: graphTime(s.optStr(r.timestamp, `${at}.timestamp`)),
-      ...(permalink ? { url: permalink } : {}),
-    };
-  });
-  return { posts, more: Boolean(s.optStr(s.optObj(res.paging, "paging")?.next, "paging.next")) };
 }

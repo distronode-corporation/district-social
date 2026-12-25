@@ -138,10 +138,7 @@ the same `ResponseShapeError`.
   field never breaks a publish. Lengths are not capped field by field; the time and byte
   bounds on reads apply to the whole response. The websocket announcement for a Reddit
   image post is checked by type in `src/reddit.ts`, and a malformed one is reported as an
-  unknown outcome. The one exception to type checking: a Bluesky record's `value` from
-  `com.atproto.repo.listRecords` is checked only as an object, and the recent-posts read
-  (`src/bluesky.ts`) uses its `text` and `createdAt` only when they are strings and skips
-  them otherwise, without an error, so a malformed record reads as a post with no text.
+  unknown outcome.
 - **What a refusal looks like.** A field that fails throws `ResponseShapeError`, naming the
   vendor, the operation, the field's path and the kind of value found ("a number", "null",
   "missing"), never the value itself. An object key that came from the response is

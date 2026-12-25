@@ -42,7 +42,6 @@ import {
   getPostsOutput,
   getProfileOutput,
   getSessionOutput,
-  listRecordsOutput,
   readResponse,
   resolveHandleOutput,
   searchPostsOutput,
@@ -509,10 +508,6 @@ export class Agent {
 
   async getProfile(actor: string): Promise<z.infer<typeof getProfileOutput>> {
     return this.sessionManager.call("app.bsky.actor.getProfile", { method: "GET", params: { actor } }, getProfileOutput);
-  }
-
-  async listRecords(params: { repo: string; collection: string; limit: number }): Promise<z.infer<typeof listRecordsOutput>> {
-    return this.sessionManager.call("com.atproto.repo.listRecords", { method: "GET", params }, listRecordsOutput);
   }
 
   /** com.atproto.identity.resolveHandle: the DID a handle names. */

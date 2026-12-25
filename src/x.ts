@@ -30,7 +30,6 @@
  * Engine rules apply: relative imports only.
  */
 
-import type { RecentPostsPage } from "./recent-posts.js";
 import { retryAfterHeader } from "./retry.js";
 import { vendorFetch, vendorText, type VendorFetchOptions } from "./vendor-fetch.js";
 import { BODY_KEY, shape, type Shape } from "./http/shape.js";
@@ -685,42 +684,4 @@ export async function setMediaAltText(mediaId: string, altText: string): Promise
     // description. Trimmed here so a verbose alt degrades instead of erroring.
     body: { id: mediaId, metadata: { alt_text: { text: text.slice(0, X_ALT_TEXT_MAX) } } },
   });
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Recent posts (the agent publish's crash check)                             */
-/* -------------------------------------------------------------------------- */
-
-
-/**
- * `GET /2/users/{id}/tweets` from `since`, replies and reposts excluded: the
- * account's own roots, newest first, for the agent publish's crash check.
- * `note_tweet` is asked for because `text` stops at 280 characters on a long
- * post.
- *
- * 💰 A billed read, like getTweetsBatch: it is charged per Post returned, and
- * the window is minutes, so it is a handful.
- */
-export async function listRecentTweets(since: Date): Promise<RecentPostsPage> {
-  const me = await getMe();
-  const query = new URLSearchParams({
-    start_time: since.toISOString(),
-    max_results: "100",
-    exclude: "replies,retweets",
-    "tweet.fields": "created_at,note_tweet",
-  });
-  const s = shape("x", "GET /users/:id/tweets");
-  const res = s.obj(await request("GET", `/users/${encodeURIComponent(me.id)}/tweets?${query.toString()}`), "(body)");
-  const posts = s.optEach(res.data, "data", (item, at) => {
-    const t = s.obj(item, at);
-    const note = s.optObj(t.note_tweet, `${at}.note_tweet`);
-    return {
-      id: s.id(t.id, `${at}.id`),
-      texts: [s.optStr(note?.text, `${at}.note_tweet.text`), s.optStr(t.text, `${at}.text`)].filter(
-        (v): v is string => v !== undefined,
-      ),
-      createdAt: s.optStr(t.created_at, `${at}.created_at`) ?? null,
-    };
-  });
-  return { posts, more: Boolean(s.optStr(s.optObj(res.meta, "meta")?.next_token, "meta.next_token")) };
 }
