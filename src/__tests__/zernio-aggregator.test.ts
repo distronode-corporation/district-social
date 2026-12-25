@@ -64,6 +64,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   resetZernioAccounts();
   setZernioTokenResolver(null);
 });
@@ -559,10 +561,10 @@ describe("platformSpecificData per platform", () => {
     expect(sentBody()).toEqual({});
   });
 
-  it("⛔ never uploads a YouTube video as public", async () => {
-    // An upload that goes out public cannot be un-seen; a private one can always
-    // be promoted. The direct YouTube transport is conservative for the same
-    // reason, and routing through an aggregator must not give that away.
+  it.each(["private", "unlisted", "public"])("uploads a YouTube video as %s when the setting says so", async (visibility) => {
+    // The same setting the direct YouTube transport reads: a visibility the
+    // operator chose holds on either route.
+    vi.stubEnv("SOCIALMETA_YOUTUBE_VISIBILITY", visibility);
     mockAccountsAnd(ALL_ACCOUNTS, () => PUBLISHED("zp_yt", "youtube", "vid_1"));
     await zernioAggregator.publishNow(
       "youtube",
@@ -572,7 +574,7 @@ describe("platformSpecificData per platform", () => {
       }),
     );
     const data = sentBody();
-    expect(data.visibility).toBe("private");
+    expect(data.visibility).toBe(visibility);
     expect(String(data.title)).toHaveLength(100);
   });
 
@@ -616,7 +618,16 @@ describe("platformSpecificData per platform", () => {
     expect((create.body as { content: string }).content).toBe("5 < 10");
   });
 
-  it("sets visibility even when the draft has no title at all", async () => {
+  it.each([
+    ["absent", undefined],
+    ["empty", ""],
+    ["blank", "   "],
+    ["misspelled", "pubilc"],
+  ])("keeps a YouTube upload private when the setting is %s, even with no title", async (_case, value) => {
+    // Nobody chose who sees the video, and a private upload can still be made
+    // public by hand; a public one cannot be un-seen.
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubEnv("SOCIALMETA_YOUTUBE_VISIBILITY", value);
     mockAccountsAnd(ALL_ACCOUNTS, () => PUBLISHED("zp_yt", "youtube", "vid_1"));
     await zernioAggregator.publishNow(
       "youtube",

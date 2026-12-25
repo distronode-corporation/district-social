@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 
 // The transport is a business-logic layer on top of the vendor client, so it
 // is tested against a mocked client — pinterest-transport.test.ts's and
@@ -102,6 +102,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("youtube transport", () => {
   it("declares the real vendor limits, including maxVideoBytes/maxVideoSec so QA's video gates have something to check", () => {
     expect(youtubeTransport.channelRules()).toEqual({
@@ -161,6 +165,24 @@ describe("youtube transport", () => {
       );
       const call = insertVideoMock.mock.calls[0][0] as { videoBytes: Uint8Array };
       expect(call.videoBytes).toEqual(new Uint8Array([1, 2, 3]));
+    });
+
+    it.each([
+      ["absent", undefined, "public"],
+      ["empty", "", "public"],
+      ["blank", "   ", "public"],
+      ["misspelled", "prviate", "public"],
+      ["private", "private", "private"],
+      ["unlisted", "unlisted", "unlisted"],
+      ["public", "public", "public"],
+    ])("with SOCIALMETA_YOUTUBE_VISIBILITY %s, uploads as the setting or public", async (_case, value, expected) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      vi.stubEnv("SOCIALMETA_YOUTUBE_VISIBILITY", value);
+      (fetch as unknown as Mock).mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]))));
+      insertVideoMock.mockResolvedValue({ id: "vid-1" });
+      await youtubeTransport.publishNow(input());
+      expect(insertVideoMock).toHaveBeenCalledWith(expect.objectContaining({ privacyStatus: expected }));
+      warn.mockRestore();
     });
 
     /**
