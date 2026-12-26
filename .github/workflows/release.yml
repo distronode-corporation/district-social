@@ -18,8 +18,9 @@ name: Release
 #             publish credential.
 #
 # `npm` runs only while the repository variable NPM_PUBLISH is 'true', and only after the
-# package's trusted publisher on npmjs.com names this repository and this file, release.yml.
-# Renaming the file or adding an environment breaks trusted publishing until npm is updated.
+# package's trusted publisher on npmjs.com names this repository, this file, release.yml, and
+# the environment `npm-publish`, which that job alone runs in. Renaming the file or the
+# environment breaks trusted publishing until npm is updated.
 on:
   push:
     tags: ['v*.*.*']
@@ -133,6 +134,7 @@ jobs:
     needs: [guard, pack]
     if: vars.NPM_PUBLISH == 'true'
     runs-on: ubuntu-24.04
+    environment: npm-publish
     timeout-minutes: 10
     permissions:
       # The OIDC token npm exchanges for the publish, and signs the provenance with.
