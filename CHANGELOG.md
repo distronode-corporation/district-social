@@ -12,6 +12,25 @@ in the version bump, before the tag.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+0.3.0 fixes what QA let through and the network then refused, keeps a post that may already be
+live from being sent twice, and uses your YouTube visibility setting on every route.
+
+### Before upgrading
+
+- **YouTube uploads through Zernio can become public.** They were always private until now,
+  whatever the setting said. They become public when `SOCIALMETA_YOUTUBE_VISIBILITY` is
+  `public`, or when it is not set and `config.json` says `public`, as one copied from the
+  earlier template does. Check both on the machine that publishes. The variable wins, so with it
+  at `public` a change to `config.json` alone does nothing. To keep uploads private, set the one
+  in use to `private`, or remove both, and restart the process (#58).
+- **An unknown visibility stops the start.** A value in use that is not `public`, `unlisted` or
+  `private` makes `wireEngineEnv` throw.
+- **QA refuses more, before the post is sent.** Images are held to the limit of the route that
+  sends them, and an animated GIF fails where the route takes none. Its findings have two new
+  codes, `gif-unsupported` and `image-format`.
+
 ### Added
 
 - **QA warns about an image format the route does not list** (`image-format`) where the host has
@@ -73,12 +92,7 @@ in the version bump, before the tag.
   always uploaded private, whatever the setting said, and reported as published. With the
   setting at `public`, `unlisted` or `private`, that value is now used. With it absent or not
   one of these, an upload on this route stays private as before; the direct route is
-  unchanged, and public in that case (#58). **Before upgrading**, check both places on the
-  machine that publishes: uploads through Zernio, private until now, become public when
-  `SOCIALMETA_YOUTUBE_VISIBILITY` is `public`, or when it is not set and `config.json` says
-  `public`, as one copied from the earlier template does. The variable wins, so with it at
-  `public` a change to `config.json` alone does nothing. Set the one in use to `private`, or
-  remove both, and restart the process.
+  unchanged, and public in that case (#58). See "Before upgrading" above.
 
 ## [0.2.0] - 2026-12-07
 
@@ -245,6 +259,7 @@ for Node.js 22 or later. The CLI is in the repository and runs from a clone.
   while any review thread on it is unresolved (#4). The release workflow publishes from a
   version tag with npm trusted publishing and a provenance attestation.
 
-[Unreleased]: https://github.com/distronode-corporation/district-social/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/distronode-corporation/district-social/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/distronode-corporation/district-social/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/distronode-corporation/district-social/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/distronode-corporation/district-social/releases/tag/v0.1.0
