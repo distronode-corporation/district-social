@@ -308,7 +308,7 @@ export function createProgram(deps: CliDeps = {}): Command {
     .description(
       "Social posts through a Social HQ agent API: draft, QA, preflight, publish on the operator's approval, evidence",
     )
-    .version("0.2.0")
+    .version("0.3.0")
     .option("--base-url <url>", "API origin for this run; must equal the configured one (default: SOCIAL_API_BASE_URL)");
   const wireSecrets = deps.wireSecrets;
   if (wireSecrets) program.hook("preAction", () => wireSecrets());
