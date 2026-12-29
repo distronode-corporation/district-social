@@ -53,7 +53,12 @@ TikTok.
 
 The platform ids are `ALL_PLATFORMS` in `src/types.ts`, and the per-network limits and
 conventions are `SPECS` in `src/specs.ts`. A network publishes only when its transport is
-registered and its credentials resolve.
+registered, its credentials resolve and its route is set to `"direct"`. Set the route in one
+of two ways:
+
+- in code: `setTransportOverridesResolver(async () => ({ bluesky: "direct" }))`;
+- in the environment: `SOCIALMETA_TRANSPORT_OVERRIDES='{"bluesky":"direct"}'`. When this
+  variable holds a JSON object, the code's resolver is not asked.
 
 ## Quick start
 
@@ -142,11 +147,88 @@ grants one; grants come from the application's own human surface (`grant` on
 `inMemoryApprovalGate()`, in a single process). `publishDraft` does not consult the gate
 itself, so the application calls `consume` on it before it calls `publishDraft`.
 
+### Publishing a draft
+
+This publishes the Bluesky render of the draft above:
+
+```ts
+import { createHash } from "node:crypto";
+import {
+  blueskyTransport,
+  inMemoryApprovalGate,
+  publishDraft,
+  registerTransport,
+  setBlueskyCredentialsResolver,
+  setTransportOverridesResolver,
+  type Draft,
+} from "district-social";
+
+// Once, at startup.
+registerTransport(blueskyTransport);
+setBlueskyCredentialsResolver(async () => ({
+  identifier: "example.bsky.social",
+  password: process.env.BLUESKY_APP_PASSWORD ?? "",
+}));
+setTransportOverridesResolver(async () => ({ bluesky: "direct" }));
+const gate = inMemoryApprovalGate(); // one process only
+
+// Everything a publish sends, with sorted keys so that a stored draft gives the same hash.
+function rendersHash(draft: Draft): string {
+  const sortKeys = (_key: string, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value;
+  const sent = { targets: draft.targets, renders: draft.renders, source: draft.source };
+  return createHash("sha256").update(JSON.stringify(sent, sortKeys)).digest("hex");
+}
+
+// Called by your approval page, after a person saw the renders. Never by an agent.
+function approve(draft: Draft, approvedBy: string): string {
+  const id = crypto.randomUUID();
+  gate.grant({ id, draftId: draft.id, rendersHash: rendersHash(draft), approvedBy, mode: "now" });
+  return id;
+}
+
+async function publishApproved(draft: Draft, approvalId: string) {
+  const hash = rendersHash(draft);
+  await gate.consume(approvalId, { draftId: draft.id, rendersHash: hash }); // throws if refused
+  const result = await publishDraft(draft, { now: true, skipUnconnected: true });
+  await saveDraft(draft); // your own store
+  await gate.recordEvidence({
+    approvalId,
+    draftId: draft.id,
+    rendersHash: hash,
+    at: new Date().toISOString(),
+    legs: result.sent.map(({ platform }) => ({ platform })),
+  });
+  return { sent: result.sent, problem: draft.lastError };
+}
+```
+
+- The engine does not compute `rendersHash`. Hash the draft when the person approves it, and
+  again just before `consume`. The hash above covers media by path, URL and id, not by its
+  bytes, so do not replace a file after the approval.
+- `publishDraft` changes the draft: `status`, `providerPostId`, `publishedAt`, `scheduledFor`
+  and `lastError`. Save it afterwards. A draft that has a `providerPostId` is refused, so it is
+  not sent twice.
+- With `now`, a network that fails does not make the call throw. Its reason is in
+  `draft.lastError`, and it is missing from `result.sent`. The package does not retry it.
+- `skipUnconnected` leaves out networks that are not connected, LinkedIn here. Without it the
+  call throws.
+- `PublishPreflightError` and `PublishNotSentError` mean that nothing was sent. The approval is
+  used all the same, so ask for a new one.
+
+**`at` does not send anything.** `publishDraft(draft, { at: "2030-01-15T09:00:00Z" })` checks the
+draft, marks each network as pending and sets the status to `scheduled`. The package has no
+scheduler that sends it later. To post at a set time, keep the approved draft and call
+`publishApproved` from your own scheduler at that time.
+
 ## The CLI
 
 `scripts/social/` is a command-line client for an agent API built on this engine: draft, QA,
-check before approval, publish on approval, and read back what went out. It is not in the
-npm package; it runs from a clone. See [scripts/social/README.md](https://github.com/distronode-corporation/district-social/blob/main/scripts/social/README.md).
+check before approval, publish on approval, and read back what went out. The agent API is a
+server you provide: this repository does not contain it, and without one the CLI cannot create,
+check or publish a draft. The CLI is not in the npm package; it runs from a clone. See [scripts/social/README.md](https://github.com/distronode-corporation/district-social/blob/main/scripts/social/README.md).
 
 ## Bring your own credentials and model
 
