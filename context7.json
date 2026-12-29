@@ -21,12 +21,16 @@
     "platform-reference.md"
   ],
   "rules": [
-    "`npm install district-social` gives the engine only (ES modules, Node.js 22 or newer), with no command. The CLI runs from a clone as `scripts/social/bin/social` after `npm ci`, and it is only a client: it needs the origin and audience of an agent API, in `SOCIAL_API_BASE_URL` and `SOCIAL_API_AUDIENCE` or in `config.json`.",
-    "Registering a transport does not route a platform. Call `registerTransport(blueskyTransport)`, set its credentials resolver, and also set the platform to `\"direct\"` with `setTransportOverridesResolver(async () => ({ bluesky: \"direct\" }))` or the JSON variable `SOCIALMETA_TRANSPORT_OVERRIDES`. Without that the platform has no route.",
-    "`publishDraft` does not check approval. Call `consume(approvalId, { draftId, rendersHash })` on your `ApprovalGate` first, and publish only if it does not throw. Approvals are granted by your application's own human surface; do not grant one from agent code.",
+    "`npm install district-social` gives the engine only (ES modules, Node.js 22 or newer), with no command. The CLI runs from a clone as `scripts/social/bin/social` after `npm ci`.",
+    "The CLI is only a client: it needs the origin and audience of an agent API, in `SOCIAL_API_BASE_URL` and `SOCIAL_API_AUDIENCE` or in `config.json`.",
+    "Registering a transport does not route a platform. Call `registerTransport(blueskyTransport)`, set its credentials resolver, and also set the platform to `\"direct\"`, or it has no route.",
+    "Set a platform to `\"direct\"` with `setTransportOverridesResolver(async () => ({ bluesky: \"direct\" }))` or the JSON variable `SOCIALMETA_TRANSPORT_OVERRIDES`.",
+    "`publishDraft` does not check approval. Call `consume(approvalId, { draftId, rendersHash })` on your `ApprovalGate` first, and publish only if it does not throw.",
+    "Approvals are granted by your application's own human surface; do not grant one from agent code.",
     "`publishDraft(draft, opts)` needs either `{ now: true }` or `{ at: \"<future ISO datetime>\" }`, not both and not neither. It refuses a draft that already has a `providerPostId`; do not clear that field to retry, because a second send makes a second post.",
     "The platform id for X is `\"twitter\"`, not `\"x\"`. Measure text with `vendorLength(platform, text)` against `SPECS[platform].maxChars`, not with `text.length`: each network counts in its own way, and X counts any link as 23 characters.",
-    "The default model is Claude, and the engine does not read `ANTHROPIC_API_KEY` from the environment by itself: register a reader with `setSecretGetter`, or configure workload identity federation, or the first model call throws. For another model pass `llm` to `createEngine`; its `generateJson` must return the requested schema and throw on a refusal or a truncated reply.",
+    "The default model is Claude, and the engine does not read `ANTHROPIC_API_KEY` from the environment by itself: register a reader with `setSecretGetter`, or configure workload identity federation, or the first model call throws.",
+    "For another model pass `llm` to `createEngine`; its `generateJson` must return the requested schema and throw on a refusal or a truncated reply.",
     "The in-memory ports, `inMemoryApprovalGate()` among them, do not survive a restart and are not shared between processes. Implement the ports on your own database and lock before you run more than one process.",
     "A direct YouTube upload is public by default. Set `SOCIALMETA_YOUTUBE_VISIBILITY` to `private` or `unlisted` for tests; the engine ignores a misspelled value with a warning, and the upload is then public."
   ]
