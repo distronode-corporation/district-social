@@ -189,7 +189,9 @@ function approve(draft: Draft, approvedBy: string): string {
   return id;
 }
 
-async function publishApproved(draft: Draft, approvalId: string) {
+async function publishApproved(stored: Draft, approvalId: string) {
+  // A copy, so that an edit made while this runs cannot change what is sent.
+  const draft = structuredClone(stored);
   const hash = rendersHash(draft);
   await gate.consume(approvalId, { draftId: draft.id, rendersHash: hash }); // throws if refused
   const result = await publishDraft(draft, { now: true, skipUnconnected: true });
@@ -209,8 +211,8 @@ async function publishApproved(draft: Draft, approvalId: string) {
   again just before `consume`. The hash above covers media by path, URL and id, not by its
   bytes, so do not replace a file after the approval.
 - `publishDraft` changes the draft: `status`, `providerPostId`, `publishedAt`, `scheduledFor`
-  and `lastError`. Save it afterwards. A draft that has a `providerPostId` is refused, so it is
-  not sent twice.
+  and `lastError`. Above, that is the copy, so save the copy afterwards and not the draft you
+  passed in. A draft that has a `providerPostId` is refused, so it is not sent twice.
 - With `now`, a network that fails does not make the call throw. Its reason is in
   `draft.lastError`, and it is missing from `result.sent`. The package does not retry it.
 - `skipUnconnected` leaves out networks that are not connected, LinkedIn here. Without it the
