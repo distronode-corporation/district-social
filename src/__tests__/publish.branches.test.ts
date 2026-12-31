@@ -750,6 +750,21 @@ describe("the destination checks when the route changes during the upload", () =
     }
   });
 
+  it("holds Pinterest when it is off for only the first lookup after its boards were read", async () => {
+    changeDuringUpload({ pinterest: "direct", reddit: "direct" });
+    directBoards.mockImplementationOnce(() => {
+      const lookup = vi.fn(() => Promise.resolve(overrides)).mockResolvedValueOnce({ reddit: "direct" });
+      setTransportOverridesResolver(lookup);
+      return Promise.resolve([]);
+    });
+    const res = await publish([pin("b1"), post]);
+
+    // On again by the send, but no board was ever confirmed.
+    expect(publishNow).toHaveBeenCalledTimes(1);
+    expect(res.providerPostId).toBe("pinterest:pending,reddit:post-1");
+    expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
+  });
+
   it("stamps a scheduled leg without a route when its platform is turned off during the lookup", async () => {
     changeDuringUpload({ pinterest: "aggregator" });
     overrides = { pinterest: "aggregator" };

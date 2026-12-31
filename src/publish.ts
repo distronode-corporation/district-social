@@ -315,11 +315,14 @@ export async function resolveRedditRestrictions(
  * restrictions lookup does. Only a definitive answer refuses.
  *
  * `route` is the one a publish has already read for this leg (null: none). Left out, it is read here.
+ * `hold` is called when the check is skipped because Pinterest was turned off meanwhile: the
+ * board is unchecked, so that leg must not be sent even if Pinterest is on again.
  */
 export async function assertPinterestBoard(
   renders: PlatformRender[],
   connected: ConnectedMap,
   route?: RoutedPublish | null,
+  hold?: () => void,
 ): Promise<void> {
   const pin = renders.find((r) => r.platform === "pinterest");
   const account = connected.pinterest;
@@ -354,7 +357,10 @@ export async function assertPinterestBoard(
     return;
   }
   // Turned off while the boards were read: the leg is held, so its board refuses nothing.
-  if (route !== undefined && (await resolveRoute("pinterest")).kind === "no-route") return;
+  if (route !== undefined && (await resolveRoute("pinterest")).kind === "no-route") {
+    hold?.();
+    return;
+  }
   return assertBoardAmong(boards, wanted, account.displayName);
 }
 
@@ -1020,7 +1026,9 @@ async function runPublish(
   const checkedRoutes = await withoutTurnedOff(sendable, chosenRoutes);
   const routeOf = (platform: Platform) => checkedRoutes[sendable.findIndex((r) => r.platform === platform)];
   const redditRules = await resolveRedditRestrictions(sendable, connected, routeOf("reddit"));
-  await assertPinterestBoard(sendable, connected, routeOf("pinterest"));
+  await assertPinterestBoard(sendable, connected, routeOf("pinterest"), () => {
+    checkedRoutes[sendable.findIndex((r) => r.platform === "pinterest")] = null;
+  });
 
   // `at` is validated BEFORE anything is sent. Assigned to the draft only
   // afterwards and unchecked, a malformed value would create a real scheduled
