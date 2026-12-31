@@ -47,6 +47,7 @@ import {
   PublishNotSentError,
   resolveRedditRestrictions,
   type ConnectedMap,
+  type PublishOptions,
 } from "../publish.js";
 import {
   registerAggregator,
@@ -669,8 +670,8 @@ describe("a platform unrouted between the connect sweep and the route lookup", (
 });
 
 describe("the destination checks when the route changes during the upload", () => {
-  const directBoards = vi.fn(() => Promise.resolve([{ id: "b1", name: "Launches" }]));
-  const otherBoards = vi.fn(() => Promise.resolve([]));
+  const directBoards = vi.fn((): Promise<Array<{ id: string; name: string }>> => Promise.resolve([{ id: "b1", name: "Launches" }]));
+  const otherBoards = vi.fn((): Promise<Array<{ id: string; name: string }>> => Promise.resolve([]));
   const directRules = vi.fn(() => Promise.resolve({}));
   const otherRules = vi.fn(() => Promise.resolve({}));
   const otherPublish = vi.fn(() => Promise.resolve({ ref: "z-1" }));
@@ -700,8 +701,8 @@ describe("the destination checks when the route changes during the upload", () =
   const pin = (board: string) =>
     render({ platform: "pinterest", title: "t", board: { id: board, name: board }, mediaIndices: [0] });
   const post = render({ platform: "reddit", title: "t", subreddit: "smallbusiness", mediaIndices: [0] });
-  const publish = (renders: PlatformRender[]) =>
-    publishDraft(draft({ source: source({ media: [image()] }), renders }), { now: true });
+  const publish = (renders: PlatformRender[], opts: PublishOptions = { now: true }) =>
+    publishDraft(draft({ source: source({ media: [image()] }), renders }), opts);
 
   it("checks the Pinterest board with the vendor that sends the pin", async () => {
     changeDuringUpload({ pinterest: "aggregator" });
@@ -733,16 +734,50 @@ describe("the destination checks when the route changes during the upload", () =
     expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
   });
 
-  it("holds a platform turned off while its board is looked up", async () => {
-    changeDuringUpload({ pinterest: "direct" });
-    directBoards.mockImplementationOnce(() => {
+  it("holds a platform turned off while its board is looked up, whatever the boards are, and sends the others", async () => {
+    for (const boards of [[{ id: "b1", name: "Launches" }], []]) {
+      publishNow.mockClear();
+      changeDuringUpload({ pinterest: "direct", reddit: "direct" });
+      directBoards.mockImplementationOnce(() => {
+        overrides = { reddit: "direct" };
+        return Promise.resolve(boards);
+      });
+      const res = await publish([pin("b1"), post]);
+
+      expect(publishNow).toHaveBeenCalledTimes(1);
+      expect(res.providerPostId).toBe("pinterest:pending,reddit:post-1");
+      expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
+    }
+  });
+
+  it("stamps a scheduled leg without a route when its platform is turned off during the lookup", async () => {
+    changeDuringUpload({ pinterest: "aggregator" });
+    overrides = { pinterest: "aggregator" };
+    otherBoards.mockImplementationOnce(() => {
       overrides = {};
       return Promise.resolve([{ id: "b1", name: "Launches" }]);
     });
-    const res = await publish([pin("b1")]);
+    const res = await publish([pin("b1")], { at: FUTURE });
 
-    expect(publishNow).not.toHaveBeenCalled();
     expect(res.providerPostId).toBe("pinterest:pending");
+  });
+
+  it("holds a platform turned off while another leg of the same aggregator is being sent", async () => {
+    changeDuringUpload({ reddit: "aggregator", pinterest: "aggregator" });
+    overrides = { reddit: "aggregator", pinterest: "aggregator" };
+    otherBoards.mockResolvedValueOnce([{ id: "b1", name: "Launches" }]);
+    let release!: (published: { ref: string }) => void;
+    otherPublish.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+
+    const publishing = publish([post, pin("b1")]);
+    await vi.waitFor(() => expect(otherPublish).toHaveBeenCalledTimes(1));
+    overrides = { reddit: "aggregator" };
+    release({ ref: "z-1" });
+    const res = await publishing;
+
+    expect(otherPublish).toHaveBeenCalledTimes(1);
+    expect(res.providerPostId).toBe("via:zernio:reddit:z-1,pinterest:pending");
+    expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
   });
 });
 

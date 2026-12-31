@@ -353,6 +353,8 @@ export async function assertPinterestBoard(
     );
     return;
   }
+  // Turned off while the boards were read: the leg is held, so its board refuses nothing.
+  if (route !== undefined && (await resolveRoute("pinterest")).kind === "no-route") return;
   return assertBoardAmong(boards, wanted, account.displayName);
 }
 
@@ -844,6 +846,13 @@ async function publishLeg(
     // destination is known. No-ops when the asset already complies, and when no
     // re-encoder is wired (the CLI).
     const assets = await fitForTransport(selected, transport.channelRules());
+    // ⛔ OFF ALWAYS WINS, up to the send itself: another leg of this route may have been
+    // sending for a while, and the fitting above takes time too. Nothing below waits.
+    if ((await resolveRoute(r.platform)).kind === "no-route") {
+      outcome.entry = directStateEntry(r.platform, "pending");
+      outcome.error = `${r.platform}: no transport route to publish through; left pending`;
+      return;
+    }
     // The last preflight refusals, immediately before the send: a missing
     // Pinterest board or a subreddit that will not take this post must fail
     // here, where nothing has gone out yet, rather than as a vendor error.
@@ -1029,8 +1038,9 @@ async function runPublish(
     throw new PublishPreflightError("publish needs --now or --at <ISO datetime>");
   }
 
-  // ⛔ OFF ALWAYS WINS. Asked once more, right before the dispatch: a platform with no route
+  // ⛔ OFF ALWAYS WINS. Asked once more before the legs are stamped: a platform with no route
   // any more is held as pending. One that has another route now keeps the one chosen above.
+  // publishLeg asks again before each send, since the legs of one route wait for each other.
   const routes = await withoutTurnedOff(sendable, checkedRoutes);
 
   /**
