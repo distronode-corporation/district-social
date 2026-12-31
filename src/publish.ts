@@ -965,8 +965,9 @@ async function runPublish(
    *
    * ⛔ AND ONCE, BEFORE THE UPLOAD. The operator can change a route while a file uploads. The
    * files are chosen for a route, so the stamp and the send have to use that same one.
+   * Only a platform turned off meanwhile is taken out again, below.
    */
-  const routes = await Promise.all(sendable.map((r) => routeTransportFor(r.platform)));
+  const chosenRoutes = await Promise.all(sendable.map((r) => routeTransportFor(r.platform)));
 
   // Assets are independent of each other, so they upload a few at a time rather
   // than one after another: a serial loop makes a three-card draft pay three
@@ -982,7 +983,7 @@ async function runPublish(
   // picked, is never published, so uploading it would put the operator's bytes
   // on a public URL for nothing. The same holds for a document its route refuses, so
   // indicesToUpload leaves that one out.
-  const selectedIndices = new Set(sendable.flatMap((r, i) => indicesToUpload(r, routes[i], draft)));
+  const selectedIndices = new Set(sendable.flatMap((r, i) => indicesToUpload(r, chosenRoutes[i], draft)));
   const toUpload = draft.source.media.filter((_m, i) => selectedIndices.has(i));
   for (let i = 0; i < toUpload.length; i += MEDIA_UPLOAD_CONCURRENCY) {
     const chunk = toUpload.slice(i, i + MEDIA_UPLOAD_CONCURRENCY);
@@ -1008,6 +1009,11 @@ async function runPublish(
   } else if (!opts.now) {
     throw new PublishPreflightError("publish needs --now or --at <ISO datetime>");
   }
+
+  // ⛔ OFF ALWAYS WINS. Asked once more, right before the dispatch: a platform with no route
+  // any more is held as pending. One that has another route now keeps the one chosen above.
+  const current = await Promise.all(sendable.map((r) => resolveRoute(r.platform)));
+  const routes = chosenRoutes.map((routed, i) => (current[i]!.kind === "no-route" ? null : routed));
 
   /**
    * One slot per leg, POSITIONAL, seeded before anything is sent.

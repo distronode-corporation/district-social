@@ -584,6 +584,47 @@ describe("a transport that returns only half of a deferred chain", () => {
 /* Routing that changes under a publish already in flight                     */
 /* -------------------------------------------------------------------------- */
 
+describe("a platform unrouted between the connect sweep and the dispatch", () => {
+  it("leaves the leg at the retryable pending seed rather than sending it somewhere nobody chose", async () => {
+    // ⛔ THE ROUTE IS RESOLVED AFTER THE CONNECT SWEEP, so an operator changing
+    // a platform's routing in Social HQ during a publish (or a settings read
+    // failing, which answers `{}` and unroutes everything) leaves a leg that is
+    // connected but has nowhere to go. The seed is the failure behaviour: it is
+    // already recorded as retryable by the 15-minute ring, so the leg is never
+    // both un-sent and forgotten.
+    delete process.env.SOCIALMETA_TRANSPORT_OVERRIDES;
+    let routed = true;
+    setTransportOverridesResolver(() => Promise.resolve(routed ? { bluesky: "direct" } : {}));
+
+    const upload = ensureUploaded as unknown as Mock;
+    upload.mockImplementation((asset: MediaAsset) => {
+      // The uploads run AFTER the connect sweep and BEFORE the route lookup,
+      // which is exactly the window this is about.
+      routed = false;
+      asset.url ??= "https://cdn.example.test/a.jpg";
+      return Promise.resolve(asset);
+    });
+
+    const d = draft({
+      source: source({ media: [image()] }),
+      renders: [render({ platform: "bluesky", mediaIndices: [0] })],
+    });
+
+    const res = await publishDraft(d, { now: true });
+
+    expect(publishNow).not.toHaveBeenCalled();
+    // The PLATFORM namespace, not a route's: nothing can stamp an unrouted leg,
+    // so publish-due reports it unroutable instead of releasing it through
+    // whichever transport happens to be registered for the platform.
+    expect(res.providerPostId).toBe("bluesky:pending");
+    expect(d.status).toBe("scheduled");
+    // Not sent, and said so: it used to leave lastError empty and still list
+    // the leg under `sent`.
+    expect(res.sent).toEqual([]);
+    expect(d.lastError).toBe("bluesky: no transport route to publish through; left pending");
+  });
+});
+
 describe("a platform unrouted between the connect sweep and the route lookup", () => {
   it("leaves the leg at the retryable pending seed rather than sending it somewhere nobody chose", async () => {
     // ⛔ THE ROUTE IS RESOLVED AFTER THE CONNECT SWEEP, so an operator changing
