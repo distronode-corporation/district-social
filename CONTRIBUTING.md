@@ -88,9 +88,8 @@ per file, by the thresholds in `vitest.config.ts`. The rules that go with it:
   update is the exception: Dependabot opens it without the wait, once a fixed version
   exists, and a person reviews it like any other change.
 - **Overrides are for advisories.** `overrides.minimatch` holds eslint's and
-  typescript-eslint's `minimatch` at 11.0.10, the first release with the fixes for
-  GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75 and GHSA-3924-r96c-gp9w (it
-  first lifted them off 10.x for GHSA-g3hv-75wg-m249). Drop it once both depend on a patched range.
+  typescript-eslint's `minimatch` at 11.0.25, the first release with every fix published so far. Drop it
+  once both depend on a patched range.
 - **TypeScript follows typescript-eslint.** TypeScript is 6.0, the newest line in
   typescript-eslint's peer range; TypeScript 7 has no JavaScript API for it to load yet.
 - **Few, and permissive.** Prefer the standard library and the existing dependencies. Say in

@@ -12,6 +12,11 @@ in the version bump, before the tag.
 
 ## [Unreleased]
 
+### Changed
+
+- **Development tools: minimatch 11.0.25.** It comes with eslint and typescript-eslint. The package
+  installs neither, so nothing changes for anyone who uses it.
+
 ## [0.3.0] - 2026-12-26
 
 0.3.0 fixes what QA let through and the network then refused, keeps a post that may already be
