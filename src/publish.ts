@@ -272,10 +272,13 @@ function readSubredditRules(subreddit: string, raw: Record<string, unknown>): Su
  * A failed lookup returns null and publishing proceeds on the defaults: this
  * exists to stop a post being refused, and it would be perverse for the check
  * itself to become the thing that blocks one.
+ *
+ * `route` is the one a publish has already read for this leg (null: none). Left out, it is read here.
  */
 export async function resolveRedditRestrictions(
   renders: PlatformRender[],
   connected: ConnectedMap,
+  route?: RoutedPublish | null,
 ): Promise<SubredditRestrictions | null> {
   const reddit = renders.find((r) => r.platform === "reddit");
   if (!reddit || !connected.reddit) return null;
@@ -284,7 +287,7 @@ export async function resolveRedditRestrictions(
   // ⚠️ The ROUTE, so an aggregator-held Reddit reads its flair and rules from
   // the aggregator that will actually publish. Asking the direct transport
   // would return rules for an account the post is not going to.
-  const routed = await routeTransportFor("reddit");
+  const routed = route === undefined ? await routeTransportFor("reddit") : route;
   const transport = routed?.transport;
   if (!transport?.destinationRules) return null;
   try {
@@ -310,10 +313,13 @@ export async function resolveRedditRestrictions(
  * A lookup FAILURE is not a publish failure: an unreachable or unreadable boards
  * call returns quietly and publishing proceeds, exactly as the Reddit
  * restrictions lookup does. Only a definitive answer refuses.
+ *
+ * `route` is the one a publish has already read for this leg (null: none). Left out, it is read here.
  */
 export async function assertPinterestBoard(
   renders: PlatformRender[],
   connected: ConnectedMap,
+  route?: RoutedPublish | null,
 ): Promise<void> {
   const pin = renders.find((r) => r.platform === "pinterest");
   const account = connected.pinterest;
@@ -334,7 +340,7 @@ export async function assertPinterestBoard(
    * a Pinterest problem and is not. Changing a route silently changes what an
    * id MEANS, and every consumer of that id has to be told.
    */
-  const routed = await routeTransportFor("pinterest");
+  const routed = route === undefined ? await routeTransportFor("pinterest") : route;
   const transport = routed?.transport;
   if (!transport?.listBoards) return;
   let boards;
@@ -778,6 +784,15 @@ function indicesToUpload(r: PlatformRender, routed: RoutedPublish | null | undef
   }
 }
 
+/** The legs' captured routes, with null for each platform that has no route any more: off always wins. */
+async function withoutTurnedOff(
+  legs: PlatformRender[],
+  routes: Array<RoutedPublish | null>,
+): Promise<Array<RoutedPublish | null>> {
+  const current = await Promise.all(legs.map((r) => resolveRoute(r.platform)));
+  return routes.map((routed, i) => (current[i]!.kind === "no-route" ? null : routed));
+}
+
 /** The video half of a leg's preflight, shared by both publish paths (see publishLeg). */
 function assertLegVideo(r: PlatformRender, draft: Draft): void {
   if (unpublishableVideoIndices(r.platform, draft.source.media, r.mediaIndices).length > 0) {
@@ -990,9 +1005,13 @@ async function runPublish(
     await Promise.all(chunk.map((m) => ensureUploaded(m)));
   }
 
-  // Per-destination config, read from the same vendor the publish is going to.
-  const redditRules = await resolveRedditRestrictions(sendable, connected);
-  await assertPinterestBoard(sendable, connected);
+  // Per-destination config, read from the same vendor the publish is going to: by the captured
+  // routes. A platform turned off during the upload is not asked, so its board cannot refuse
+  // the whole draft.
+  const checkedRoutes = await withoutTurnedOff(sendable, chosenRoutes);
+  const routeOf = (platform: Platform) => checkedRoutes[sendable.findIndex((r) => r.platform === platform)];
+  const redditRules = await resolveRedditRestrictions(sendable, connected, routeOf("reddit"));
+  await assertPinterestBoard(sendable, connected, routeOf("pinterest"));
 
   // `at` is validated BEFORE anything is sent. Assigned to the draft only
   // afterwards and unchecked, a malformed value would create a real scheduled
@@ -1012,8 +1031,7 @@ async function runPublish(
 
   // ⛔ OFF ALWAYS WINS. Asked once more, right before the dispatch: a platform with no route
   // any more is held as pending. One that has another route now keeps the one chosen above.
-  const current = await Promise.all(sendable.map((r) => resolveRoute(r.platform)));
-  const routes = chosenRoutes.map((routed, i) => (current[i]!.kind === "no-route" ? null : routed));
+  const routes = await withoutTurnedOff(sendable, checkedRoutes);
 
   /**
    * One slot per leg, POSITIONAL, seeded before anything is sent.

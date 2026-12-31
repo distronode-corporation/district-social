@@ -54,8 +54,9 @@ import {
   resetTransports,
   setTransportOverridesResolver,
 } from "../transport.js";
-import type { Aggregator, DirectTransport } from "../transport.js";
+import type { Aggregator, DirectTransport, TransportOverrides } from "../transport.js";
 import type { Draft, MediaAsset, Platform, PlatformRender, SourcePost } from "../types.js";
+import { zernioAggregator } from "../zernio-aggregator.js";
 import { rejectingWith } from "./helpers/rejection.js";
 
 const publishNow = vi.fn<DirectTransport["publishNow"]>(() => Promise.resolve({ ref: "post-1" }));
@@ -664,6 +665,84 @@ describe("a platform unrouted between the connect sweep and the route lookup", (
     // the leg under `sent`.
     expect(res.sent).toEqual([]);
     expect(d.lastError).toBe("bluesky: no transport route to publish through; left pending");
+  });
+});
+
+describe("the destination checks when the route changes during the upload", () => {
+  const directBoards = vi.fn(() => Promise.resolve([{ id: "b1", name: "Launches" }]));
+  const otherBoards = vi.fn(() => Promise.resolve([]));
+  const directRules = vi.fn(() => Promise.resolve({}));
+  const otherRules = vi.fn(() => Promise.resolve({}));
+  const otherPublish = vi.fn(() => Promise.resolve({ ref: "z-1" }));
+  let overrides: TransportOverrides;
+
+  /** Both platforms start on the direct route; the upload of the image puts `next` in its place. */
+  function changeDuringUpload(next: TransportOverrides): void {
+    delete process.env.SOCIALMETA_TRANSPORT_OVERRIDES;
+    overrides = { pinterest: "direct", reddit: "direct" };
+    setTransportOverridesResolver(() => Promise.resolve(overrides));
+    registerTransport({ ...fakeTransport("pinterest"), listBoards: directBoards });
+    registerTransport({ ...fakeTransport("reddit"), destinationRules: directRules });
+    registerAggregator({
+      ...zernioAggregator,
+      connectStatus: () => Promise.resolve({ connected: true, accountId: "z", displayName: "Zernio" }),
+      listBoards: otherBoards,
+      destinationRules: otherRules,
+      publishNow: otherPublish,
+    });
+    (ensureUploaded as unknown as Mock).mockImplementation((asset: MediaAsset) => {
+      overrides = next;
+      asset.url ??= "https://cdn.example.test/a.jpg";
+      return Promise.resolve(asset);
+    });
+  }
+
+  const pin = (board: string) =>
+    render({ platform: "pinterest", title: "t", board: { id: board, name: board }, mediaIndices: [0] });
+  const post = render({ platform: "reddit", title: "t", subreddit: "smallbusiness", mediaIndices: [0] });
+  const publish = (renders: PlatformRender[]) =>
+    publishDraft(draft({ source: source({ media: [image()] }), renders }), { now: true });
+
+  it("checks the Pinterest board with the vendor that sends the pin", async () => {
+    changeDuringUpload({ pinterest: "aggregator" });
+    const res = await publish([pin("b1")]);
+
+    // The other vendor lists no boards, which would have refused the whole publish.
+    expect(otherBoards).not.toHaveBeenCalled();
+    expect(directBoards).toHaveBeenCalledTimes(1);
+    expect(otherPublish).not.toHaveBeenCalled();
+    expect(res.providerPostId).toBe("pinterest:post-1");
+  });
+
+  it("reads the subreddit's rules from the vendor that sends the post", async () => {
+    changeDuringUpload({ reddit: "aggregator" });
+    const res = await publish([post]);
+
+    expect(otherRules).not.toHaveBeenCalled();
+    expect(directRules).toHaveBeenCalledTimes(1);
+    expect(otherPublish).not.toHaveBeenCalled();
+    expect(res.providerPostId).toBe("reddit:post-1");
+  });
+
+  it("asks nothing for a platform turned off, so its stale board does not stop the others", async () => {
+    changeDuringUpload({ reddit: "direct" });
+    const res = await publish([pin("stale"), post]);
+
+    expect(directBoards).not.toHaveBeenCalled();
+    expect(res.providerPostId).toBe("pinterest:pending,reddit:post-1");
+    expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
+  });
+
+  it("holds a platform turned off while its board is looked up", async () => {
+    changeDuringUpload({ pinterest: "direct" });
+    directBoards.mockImplementationOnce(() => {
+      overrides = {};
+      return Promise.resolve([{ id: "b1", name: "Launches" }]);
+    });
+    const res = await publish([pin("b1")]);
+
+    expect(publishNow).not.toHaveBeenCalled();
+    expect(res.providerPostId).toBe("pinterest:pending");
   });
 });
 
