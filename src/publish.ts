@@ -764,13 +764,11 @@ function selectedMedia(r: PlatformRender, draft: Draft): MediaAsset[] {
  * out, and a missing uploader for it must not stop the other legs.
  *
  * The leg's other media stays in: the leg goes out with it once the document is taken out,
- * before its release time or on a Retry. The refusal itself is recorded later, per leg, with
- * the route as it is then, which is why this answer is not kept.
+ * before its release time or on a Retry. The refusal itself is recorded later, per leg.
  */
-async function indicesToUpload(r: PlatformRender, draft: Draft): Promise<number[]> {
+function indicesToUpload(r: PlatformRender, routed: RoutedPublish | null | undefined, draft: Draft): number[] {
   const others = r.mediaIndices.filter((i) => draft.source.media[i]?.type !== "document");
   if (others.length === r.mediaIndices.length) return others;
-  const routed = await routeTransportFor(r.platform);
   if (routed?.stateEntry("pending").kind !== "direct") return r.mediaIndices;
   try {
     routed.transport.preflight?.(r, selectedMedia(r, draft));
@@ -951,6 +949,25 @@ async function runPublish(
   // multi-attach selections on generated card sets; see media-pick.ts.
   normalizeCardMediaIndices(draft.source.media, sendable);
 
+  /**
+   * ⛔ THE ROUTE IS RESOLVED BEFORE THE `now` BRANCH, NOT INSIDE IT.
+   *
+   * Writing `directStateEntry(r.platform, "pending")` in the scheduled branch
+   * with no route lookup would stamp an aggregator-routed platform (which
+   * `connectedAccounts` counts as sendable) `reddit:pending`, direct-shaped.
+   * publish-due then releases a direct-shaped leg through
+   * `registeredTransportFor`, i.e. the direct Reddit transport, which is not
+   * the route the operator chose.
+   *
+   * And `!opts.now` is the SCHEDULED path: cadence and autopilot, which is most
+   * of the volume. So the leg has to be stamped with the route that will
+   * actually send it, whether it goes out now or in six hours.
+   *
+   * ⛔ AND ONCE, BEFORE THE UPLOAD. The operator can change a route while a file uploads. The
+   * files are chosen for a route, so the stamp and the send have to use that same one.
+   */
+  const routes = await Promise.all(sendable.map((r) => routeTransportFor(r.platform)));
+
   // Assets are independent of each other, so they upload a few at a time rather
   // than one after another: a serial loop makes a three-card draft pay three
   // full media store round trips end to end before the first vendor call.
@@ -965,7 +982,7 @@ async function runPublish(
   // picked, is never published, so uploading it would put the operator's bytes
   // on a public URL for nothing. The same holds for a document its route refuses, so
   // indicesToUpload leaves that one out.
-  const selectedIndices = new Set((await Promise.all(sendable.map((r) => indicesToUpload(r, draft)))).flat());
+  const selectedIndices = new Set(sendable.flatMap((r, i) => indicesToUpload(r, routes[i], draft)));
   const toUpload = draft.source.media.filter((_m, i) => selectedIndices.has(i));
   for (let i = 0; i < toUpload.length; i += MEDIA_UPLOAD_CONCURRENCY) {
     const chunk = toUpload.slice(i, i + MEDIA_UPLOAD_CONCURRENCY);
@@ -991,22 +1008,6 @@ async function runPublish(
   } else if (!opts.now) {
     throw new PublishPreflightError("publish needs --now or --at <ISO datetime>");
   }
-
-  /**
-   * ⛔ THE ROUTE IS RESOLVED BEFORE THE `now` BRANCH, NOT INSIDE IT.
-   *
-   * Writing `directStateEntry(r.platform, "pending")` in the scheduled branch
-   * with no route lookup would stamp an aggregator-routed platform (which
-   * `connectedAccounts` counts as sendable) `reddit:pending`, direct-shaped.
-   * publish-due then releases a direct-shaped leg through
-   * `registeredTransportFor`, i.e. the direct Reddit transport, which is not
-   * the route the operator chose.
-   *
-   * And `!opts.now` is the SCHEDULED path: cadence and autopilot, which is most
-   * of the volume. So the leg has to be stamped with the route that will
-   * actually send it, whether it goes out now or in six hours.
-   */
-  const routes = await Promise.all(sendable.map((r) => routeTransportFor(r.platform)));
 
   /**
    * One slot per leg, POSITIONAL, seeded before anything is sent.

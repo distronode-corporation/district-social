@@ -216,6 +216,32 @@ describe("publishing a draft whose LinkedIn version selects a document", () => {
     expect(viaZernio).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the route the files were chosen for when it is changed during the upload", async () => {
+    const viaZernio = vi.fn(() => Promise.resolve({ ref: "z-1" }));
+    registerAggregator({
+      ...zernioAggregator,
+      connectStatus: () => Promise.resolve({ connected: true, accountId: "z", displayName: "Zernio" }),
+      publishNow: viaZernio,
+    });
+    setMediaUploader(
+      uploader.mockImplementation((name) => {
+        vi.stubEnv("SOCIALMETA_TRANSPORT_OVERRIDES", JSON.stringify({ linkedin: "aggregator" }));
+        return Promise.resolve({ url: `https://cdn.example.com/${name}` });
+      }),
+    );
+    const d = draft(
+      [local("price-list.pdf", "document", "application/pdf"), local("card.jpg", "image", "image/jpeg")],
+      [["linkedin", [0, 1]]],
+    );
+    await publishDraft(d, { now: true });
+
+    expect(uploader.mock.calls.map(([name]) => name)).toEqual(["card.jpg"]);
+    // Zernio would have posted without the document, which has no URL, and said nothing.
+    expect(viaZernio).not.toHaveBeenCalled();
+    expect(d.providerPostId).toBe("linkedin:failed");
+    expect(d.lastError).toMatch(/^linkedin: .*documents are not supported/);
+  });
+
   it("says at schedule time that LinkedIn cannot take the document, and schedules X without a word", async () => {
     const d = draft([PDF], [["linkedin", [0]], ["twitter", []]]);
     await publishDraft(d, { at: new Date(Date.now() + 3_600_000).toISOString() });

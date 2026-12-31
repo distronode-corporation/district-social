@@ -584,10 +584,10 @@ describe("a transport that returns only half of a deferred chain", () => {
 /* Routing that changes under a publish already in flight                     */
 /* -------------------------------------------------------------------------- */
 
-describe("a platform unrouted between the connect sweep and the dispatch", () => {
+describe("a platform unrouted between the connect sweep and the route lookup", () => {
   it("leaves the leg at the retryable pending seed rather than sending it somewhere nobody chose", async () => {
     // ⛔ THE ROUTE IS RESOLVED AFTER THE CONNECT SWEEP, so an operator changing
-    // a platform's routing in Social HQ during a publish (or a settings read
+    // a platform's routing in Social HQ in between (or a settings read
     // failing, which answers `{}` and unroutes everything) leaves a leg that is
     // connected but has nowhere to go. The seed is the failure behaviour: it is
     // already recorded as retryable by the 15-minute ring, so the leg is never
@@ -596,13 +596,14 @@ describe("a platform unrouted between the connect sweep and the dispatch", () =>
     let routed = true;
     setTransportOverridesResolver(() => Promise.resolve(routed ? { bluesky: "direct" } : {}));
 
-    const upload = ensureUploaded as unknown as Mock;
-    upload.mockImplementation((asset: MediaAsset) => {
-      // The uploads run AFTER the connect sweep and BEFORE the route lookup,
-      // which is exactly the window this is about.
-      routed = false;
-      asset.url ??= "https://cdn.example.test/a.jpg";
-      return Promise.resolve(asset);
+    registerTransport({
+      ...fakeTransport("bluesky"),
+      connectStatus: () => {
+        // The sweep has its route by now, and the publish looks its own up after the
+        // sweep, which is exactly the window this is about.
+        routed = false;
+        return Promise.resolve({ connected: true, accountId: "a", displayName: "Acme" });
+      },
     });
 
     const d = draft({
