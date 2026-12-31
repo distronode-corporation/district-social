@@ -855,7 +855,7 @@ async function publishLeg(
     // ⛔ OFF ALWAYS WINS, up to the send itself: another leg of this route may have been
     // sending for a while, and the fitting above takes time too. Nothing below waits.
     if ((await resolveRoute(r.platform)).kind === "no-route") {
-      outcome.entry = directStateEntry(r.platform, "pending");
+      // The seeded `pending` entry stays: it names the route this leg was meant to go by.
       outcome.error = `${r.platform}: no transport route to publish through; left pending`;
       return;
     }
@@ -1076,12 +1076,13 @@ async function runPublish(
    * which is what lets the legs run concurrently and still be reassembled in the
    * order the operator's renders were in.
    *
-   * A leg with NO route falls back to the platform namespace: nothing can stamp
-   * it, so publish-due reports it unroutable rather than sending it somewhere
-   * nobody chose.
+   * ⛔ A HELD LEG KEEPS THE ROUTE CHOSEN ABOVE IN ITS STAMP, so that it is never released
+   * through another one. The stamp does not say that the platform is off: whoever releases it
+   * asks resolveRoute first (see transportForEntry). A leg that had no route from the start
+   * falls back to the platform namespace, since there is nothing else to stamp it with.
    */
   const outcomes: LegOutcome[] = sendable.map((r, i) => ({
-    entry: routes[i] ? routes[i]!.stateEntry("pending") : directStateEntry(r.platform, "pending"),
+    entry: chosenRoutes[i] ? chosenRoutes[i]!.stateEntry("pending") : directStateEntry(r.platform, "pending"),
   }));
 
   if (opts.now) {

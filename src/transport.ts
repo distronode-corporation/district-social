@@ -1262,6 +1262,11 @@ export async function routeTransportFor(platform: Platform): Promise<RoutedPubli
  * resolves through the id EMBEDDED IN THE ENTRY (so switching vendors, or turning
  * the platform off entirely, does not strand live aggregator posts).
  *
+ * ⛔ A HOST THAT RELEASES `pending` LEGS ASKS `resolveRoute(entry.platform)` FIRST, before each
+ * release, and leaves the leg `pending` when the answer is `no-route`: the platform is turned
+ * off, and this function does not say so. With any other answer it releases the leg through
+ * the leg's own route, which is the one this returns.
+ *
  * Returns null for `legacy` entries: those are pre-codec bare cuids whose issuer
  * is unreachable, and there is nothing left to call. The app reports that
  * honestly rather than pretending a delete succeeded.
@@ -1284,6 +1289,9 @@ export function transportForEntry(entry: ProviderPostEntry): RoutedTransport | n
  * strand them forever — they would never release and never fail, and the daily
  * reconcile would report them pending in perpetuity. Gating release on
  * registration instead is what makes rollback safe.
+ *
+ * ⛔ A platform that is turned OFF is not a rollback. Before each release ask `resolveRoute`,
+ * and leave the leg `pending` on `no-route`; see `transportForEntry`.
  */
 export function registeredTransportFor(platform: Platform): DirectTransport | null {
   return REGISTRY.get(platform) ?? null;

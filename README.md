@@ -225,6 +225,12 @@ draft, marks each network as pending and sets the status to `scheduled`. The pac
 scheduler that sends it later. To post at a set time, keep the approved draft and call
 `publishApproved` from your own scheduler at that time.
 
+**If your server releases pending networks itself**, from the entries in `providerPostId`, ask
+`resolveRoute(entry.platform)` before each release. When its `kind` is `no-route`, the network is
+turned off: send nothing and leave the entry `pending`. Otherwise release it with
+`transportForEntry(entry)`. That function finds the route the entry was made for, and it does not
+check whether the network is still on.
+
 ## The CLI
 
 `scripts/social/` is a command-line client for an agent API built on this engine: draft, QA,

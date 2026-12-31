@@ -615,9 +615,8 @@ describe("a platform unrouted between the connect sweep and the dispatch", () =>
     const res = await publishDraft(d, { now: true });
 
     expect(publishNow).not.toHaveBeenCalled();
-    // The PLATFORM namespace, not a route's: nothing can stamp an unrouted leg,
-    // so publish-due reports it unroutable instead of releasing it through
-    // whichever transport happens to be registered for the platform.
+    // The stamp of the route it had when its files were chosen, here the direct one. The
+    // release asks whether the platform is on again before it sends the leg.
     expect(res.providerPostId).toBe("bluesky:pending");
     expect(d.status).toBe("scheduled");
     // Not sent, and said so: it used to leave lastError empty and still list
@@ -765,7 +764,7 @@ describe("the destination checks when the route changes during the upload", () =
     expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
   });
 
-  it("stamps a scheduled leg without a route when its platform is turned off during the lookup", async () => {
+  it("keeps the aggregator in the stamp of a scheduled leg when its platform is turned off during the lookup", async () => {
     changeDuringUpload({ pinterest: "aggregator" });
     overrides = { pinterest: "aggregator" };
     otherBoards.mockImplementationOnce(() => {
@@ -774,7 +773,8 @@ describe("the destination checks when the route changes during the upload", () =
     });
     const res = await publish([pin("b1")], { at: FUTURE });
 
-    expect(res.providerPostId).toBe("pinterest:pending");
+    // Direct-shaped, it would be released through the direct transport, which nobody chose.
+    expect(res.providerPostId).toBe("via:zernio:pinterest:pending");
   });
 
   it("holds a platform turned off while another leg of the same aggregator is being sent", async () => {
@@ -791,7 +791,7 @@ describe("the destination checks when the route changes during the upload", () =
     const res = await publishing;
 
     expect(otherPublish).toHaveBeenCalledTimes(1);
-    expect(res.providerPostId).toBe("via:zernio:reddit:z-1,pinterest:pending");
+    expect(res.providerPostId).toBe("via:zernio:reddit:z-1,via:zernio:pinterest:pending");
     expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
   });
 });
