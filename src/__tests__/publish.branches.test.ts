@@ -47,6 +47,7 @@ import {
   PublishNotSentError,
   resolveRedditRestrictions,
   type ConnectedMap,
+  type PublishOptions,
 } from "../publish.js";
 import {
   registerAggregator,
@@ -54,8 +55,9 @@ import {
   resetTransports,
   setTransportOverridesResolver,
 } from "../transport.js";
-import type { Aggregator, DirectTransport } from "../transport.js";
+import type { Aggregator, DirectTransport, TransportOverrides } from "../transport.js";
 import type { Draft, MediaAsset, Platform, PlatformRender, SourcePost } from "../types.js";
+import { zernioAggregator } from "../zernio-aggregator.js";
 import { rejectingWith } from "./helpers/rejection.js";
 
 const publishNow = vi.fn<DirectTransport["publishNow"]>(() => Promise.resolve({ ref: "post-1" }));
@@ -613,6 +615,47 @@ describe("a platform unrouted between the connect sweep and the dispatch", () =>
     const res = await publishDraft(d, { now: true });
 
     expect(publishNow).not.toHaveBeenCalled();
+    // The stamp of the route it had when its files were chosen, here the direct one. The
+    // release asks whether the platform is on again before it sends the leg.
+    expect(res.providerPostId).toBe("bluesky:pending");
+    expect(d.status).toBe("scheduled");
+    // Not sent, and said so: it used to leave lastError empty and still list
+    // the leg under `sent`.
+    expect(res.sent).toEqual([]);
+    expect(d.lastError).toBe("bluesky: no transport route to publish through; left pending");
+  });
+});
+
+describe("a platform unrouted between the connect sweep and the route lookup", () => {
+  it("leaves the leg at the retryable pending seed rather than sending it somewhere nobody chose", async () => {
+    // ⛔ THE ROUTE IS RESOLVED AFTER THE CONNECT SWEEP, so an operator changing
+    // a platform's routing in Social HQ in between (or a settings read
+    // failing, which answers `{}` and unroutes everything) leaves a leg that is
+    // connected but has nowhere to go. The seed is the failure behaviour: it is
+    // already recorded as retryable by the 15-minute ring, so the leg is never
+    // both un-sent and forgotten.
+    delete process.env.SOCIALMETA_TRANSPORT_OVERRIDES;
+    let routed = true;
+    setTransportOverridesResolver(() => Promise.resolve(routed ? { bluesky: "direct" } : {}));
+
+    registerTransport({
+      ...fakeTransport("bluesky"),
+      connectStatus: () => {
+        // The sweep has its route by now, and the publish looks its own up after the
+        // sweep, which is exactly the window this is about.
+        routed = false;
+        return Promise.resolve({ connected: true, accountId: "a", displayName: "Acme" });
+      },
+    });
+
+    const d = draft({
+      source: source({ media: [image()] }),
+      renders: [render({ platform: "bluesky", mediaIndices: [0] })],
+    });
+
+    const res = await publishDraft(d, { now: true });
+
+    expect(publishNow).not.toHaveBeenCalled();
     // The PLATFORM namespace, not a route's: nothing can stamp an unrouted leg,
     // so publish-due reports it unroutable instead of releasing it through
     // whichever transport happens to be registered for the platform.
@@ -622,6 +665,134 @@ describe("a platform unrouted between the connect sweep and the dispatch", () =>
     // the leg under `sent`.
     expect(res.sent).toEqual([]);
     expect(d.lastError).toBe("bluesky: no transport route to publish through; left pending");
+  });
+});
+
+describe("the destination checks when the route changes during the upload", () => {
+  const directBoards = vi.fn((): Promise<Array<{ id: string; name: string }>> => Promise.resolve([{ id: "b1", name: "Launches" }]));
+  const otherBoards = vi.fn((): Promise<Array<{ id: string; name: string }>> => Promise.resolve([]));
+  const directRules = vi.fn(() => Promise.resolve({}));
+  const otherRules = vi.fn(() => Promise.resolve({}));
+  const otherPublish = vi.fn(() => Promise.resolve({ ref: "z-1" }));
+  let overrides: TransportOverrides;
+
+  /** Both platforms start on the direct route; the upload of the image puts `next` in its place. */
+  function changeDuringUpload(next: TransportOverrides): void {
+    delete process.env.SOCIALMETA_TRANSPORT_OVERRIDES;
+    overrides = { pinterest: "direct", reddit: "direct" };
+    setTransportOverridesResolver(() => Promise.resolve(overrides));
+    registerTransport({ ...fakeTransport("pinterest"), listBoards: directBoards });
+    registerTransport({ ...fakeTransport("reddit"), destinationRules: directRules });
+    registerAggregator({
+      ...zernioAggregator,
+      connectStatus: () => Promise.resolve({ connected: true, accountId: "z", displayName: "Zernio" }),
+      listBoards: otherBoards,
+      destinationRules: otherRules,
+      publishNow: otherPublish,
+    });
+    (ensureUploaded as unknown as Mock).mockImplementation((asset: MediaAsset) => {
+      overrides = next;
+      asset.url ??= "https://cdn.example.test/a.jpg";
+      return Promise.resolve(asset);
+    });
+  }
+
+  const pin = (board: string) =>
+    render({ platform: "pinterest", title: "t", board: { id: board, name: board }, mediaIndices: [0] });
+  const post = render({ platform: "reddit", title: "t", subreddit: "smallbusiness", mediaIndices: [0] });
+  const publish = (renders: PlatformRender[], opts: PublishOptions = { now: true }) =>
+    publishDraft(draft({ source: source({ media: [image()] }), renders }), opts);
+
+  it("checks the Pinterest board with the vendor that sends the pin", async () => {
+    changeDuringUpload({ pinterest: "aggregator" });
+    const res = await publish([pin("b1")]);
+
+    // The other vendor lists no boards, which would have refused the whole publish.
+    expect(otherBoards).not.toHaveBeenCalled();
+    expect(directBoards).toHaveBeenCalledTimes(1);
+    expect(otherPublish).not.toHaveBeenCalled();
+    expect(res.providerPostId).toBe("pinterest:post-1");
+  });
+
+  it("reads the subreddit's rules from the vendor that sends the post", async () => {
+    changeDuringUpload({ reddit: "aggregator" });
+    const res = await publish([post]);
+
+    expect(otherRules).not.toHaveBeenCalled();
+    expect(directRules).toHaveBeenCalledTimes(1);
+    expect(otherPublish).not.toHaveBeenCalled();
+    expect(res.providerPostId).toBe("reddit:post-1");
+  });
+
+  it("asks nothing for a platform turned off, so its stale board does not stop the others", async () => {
+    changeDuringUpload({ reddit: "direct" });
+    const res = await publish([pin("stale"), post]);
+
+    expect(directBoards).not.toHaveBeenCalled();
+    expect(res.providerPostId).toBe("pinterest:pending,reddit:post-1");
+    expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
+  });
+
+  it("holds a platform turned off while its board is looked up, whatever the boards are, and sends the others", async () => {
+    for (const boards of [[{ id: "b1", name: "Launches" }], []]) {
+      publishNow.mockClear();
+      changeDuringUpload({ pinterest: "direct", reddit: "direct" });
+      directBoards.mockImplementationOnce(() => {
+        overrides = { reddit: "direct" };
+        return Promise.resolve(boards);
+      });
+      const res = await publish([pin("b1"), post]);
+
+      expect(publishNow).toHaveBeenCalledTimes(1);
+      expect(res.providerPostId).toBe("pinterest:pending,reddit:post-1");
+      expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
+    }
+  });
+
+  it("holds Pinterest when it is off for only the first lookup after its boards were read", async () => {
+    changeDuringUpload({ pinterest: "direct", reddit: "direct" });
+    directBoards.mockImplementationOnce(() => {
+      const lookup = vi.fn(() => Promise.resolve(overrides)).mockResolvedValueOnce({ reddit: "direct" });
+      setTransportOverridesResolver(lookup);
+      return Promise.resolve([]);
+    });
+    const res = await publish([pin("b1"), post]);
+
+    // On again by the send, but no board was ever confirmed.
+    expect(publishNow).toHaveBeenCalledTimes(1);
+    expect(res.providerPostId).toBe("pinterest:pending,reddit:post-1");
+    expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
+  });
+
+  it("keeps the aggregator in the stamp of a scheduled leg when its platform is turned off during the lookup", async () => {
+    changeDuringUpload({ pinterest: "aggregator" });
+    overrides = { pinterest: "aggregator" };
+    otherBoards.mockImplementationOnce(() => {
+      overrides = {};
+      return Promise.resolve([{ id: "b1", name: "Launches" }]);
+    });
+    const res = await publish([pin("b1")], { at: FUTURE });
+
+    // Direct-shaped, it would be released through the direct transport, which nobody chose.
+    expect(res.providerPostId).toBe("via:zernio:pinterest:pending");
+  });
+
+  it("holds a platform turned off while another leg of the same aggregator is being sent", async () => {
+    changeDuringUpload({ reddit: "aggregator", pinterest: "aggregator" });
+    overrides = { reddit: "aggregator", pinterest: "aggregator" };
+    otherBoards.mockResolvedValueOnce([{ id: "b1", name: "Launches" }]);
+    let release!: (published: { ref: string }) => void;
+    otherPublish.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+
+    const publishing = publish([post, pin("b1")]);
+    await vi.waitFor(() => expect(otherPublish).toHaveBeenCalledTimes(1));
+    overrides = { reddit: "aggregator" };
+    release({ ref: "z-1" });
+    const res = await publishing;
+
+    expect(otherPublish).toHaveBeenCalledTimes(1);
+    expect(res.providerPostId).toBe("via:zernio:reddit:z-1,via:zernio:pinterest:pending");
+    expect(res.sent.map((s) => s.platform)).toEqual(["reddit"]);
   });
 });
 

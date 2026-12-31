@@ -647,9 +647,10 @@ export interface DirectTransport {
    * only the render can still ask about the rest. It may be the assets before the media
    * fitter ran, so refuse only what fitting cannot repair: an animated GIF, not a size or
    * a still image's format. Throws PublishPreflightError; returns nothing when the leg can go.
-   * publish.ts runs it with the other per-leg refusals: on the scheduled path,
-   * so the operator reads it at schedule time rather than when the release
-   * ring tries the leg, and in publishLeg before anything is dispatched.
+   * publish.ts asks a direct route before it uploads a leg's document, so an asset can be
+   * without its `url` here: do not refuse for that. It then runs it with the other per-leg
+   * refusals: on the scheduled path, so the operator reads it at schedule time rather than
+   * when the release ring tries the leg, and in publishLeg before anything is dispatched.
    */
   preflight?(render: PlatformRender, media?: readonly MediaAsset[]): void;
 }
@@ -1261,6 +1262,11 @@ export async function routeTransportFor(platform: Platform): Promise<RoutedPubli
  * resolves through the id EMBEDDED IN THE ENTRY (so switching vendors, or turning
  * the platform off entirely, does not strand live aggregator posts).
  *
+ * ⛔ A HOST THAT RELEASES `pending` LEGS ASKS `resolveRoute(entry.platform)` FIRST, before each
+ * release, and leaves the leg `pending` when the answer is `no-route`: the platform is turned
+ * off, and this function does not say so. With any other answer it releases the leg through
+ * the leg's own route, which is the one this returns.
+ *
  * Returns null for `legacy` entries: those are pre-codec bare cuids whose issuer
  * is unreachable, and there is nothing left to call. The app reports that
  * honestly rather than pretending a delete succeeded.
@@ -1283,6 +1289,9 @@ export function transportForEntry(entry: ProviderPostEntry): RoutedTransport | n
  * strand them forever — they would never release and never fail, and the daily
  * reconcile would report them pending in perpetuity. Gating release on
  * registration instead is what makes rollback safe.
+ *
+ * ⛔ A platform that is turned OFF is not a rollback. Before each release ask `resolveRoute`,
+ * and leave the leg `pending` on `no-route`; see `transportForEntry`.
  */
 export function registeredTransportFor(platform: Platform): DirectTransport | null {
   return REGISTRY.get(platform) ?? null;

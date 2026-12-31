@@ -42,7 +42,7 @@ import type {
 } from "./transport.js";
 import { threadReplies, type MediaAsset } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
-import { fetchMediaBytes, requireMediaUrl } from "./media-fetch.js";
+import { assertNoDocument, fetchMediaBytes, requireMediaUrl } from "./media-fetch.js";
 
 const MB = 1024 * 1024;
 
@@ -274,6 +274,7 @@ async function uploadImages(media: MediaAsset[]): Promise<string[]> {
  */
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media } = input;
+  assertNoDocument("x", media);
   assertNoUnsupportedMedia(media);
 
   const mediaIds = await uploadMediaAssets(media);
@@ -468,6 +469,7 @@ export const xTransport: DirectTransport = {
   platform: "twitter",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("x", media),
   publishNow,
   deletePost,
   postFacts,

@@ -165,3 +165,20 @@ export function requireMediaUrl(platform: string, asset: MediaAsset): string {
   }
   return asset.url;
 }
+
+/**
+ * Refuses a render that selects a document (a PDF). No direct transport can send one, and
+ * each picks the media types it knows, so without this the post went out with a real id and
+ * without the document. Each one asks it twice: as its `preflight`, so that publish.ts knows
+ * before it uploads the media and when it schedules, and at the start of publishNow, for a
+ * caller that goes there directly.
+ */
+export function assertNoDocument(platform: string, media: readonly MediaAsset[] = []): void {
+  const document = media.find((m) => m.type === "document");
+  if (!document) return;
+  throw new PublishPreflightError(
+    `${platform}: documents are not supported by the direct ${platform} transport, and this render selects ` +
+      `${document.path}. Remove it from this render, or drop ${platform} from the targets, so the other platforms ` +
+      "in this publish can still go out.",
+  );
+}

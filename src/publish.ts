@@ -272,10 +272,13 @@ function readSubredditRules(subreddit: string, raw: Record<string, unknown>): Su
  * A failed lookup returns null and publishing proceeds on the defaults: this
  * exists to stop a post being refused, and it would be perverse for the check
  * itself to become the thing that blocks one.
+ *
+ * `route` is the one a publish has already read for this leg (null: none). Left out, it is read here.
  */
 export async function resolveRedditRestrictions(
   renders: PlatformRender[],
   connected: ConnectedMap,
+  route?: RoutedPublish | null,
 ): Promise<SubredditRestrictions | null> {
   const reddit = renders.find((r) => r.platform === "reddit");
   if (!reddit || !connected.reddit) return null;
@@ -284,7 +287,7 @@ export async function resolveRedditRestrictions(
   // ⚠️ The ROUTE, so an aggregator-held Reddit reads its flair and rules from
   // the aggregator that will actually publish. Asking the direct transport
   // would return rules for an account the post is not going to.
-  const routed = await routeTransportFor("reddit");
+  const routed = route === undefined ? await routeTransportFor("reddit") : route;
   const transport = routed?.transport;
   if (!transport?.destinationRules) return null;
   try {
@@ -310,10 +313,16 @@ export async function resolveRedditRestrictions(
  * A lookup FAILURE is not a publish failure: an unreachable or unreadable boards
  * call returns quietly and publishing proceeds, exactly as the Reddit
  * restrictions lookup does. Only a definitive answer refuses.
+ *
+ * `route` is the one a publish has already read for this leg (null: none). Left out, it is read here.
+ * `hold` is called when the check is skipped because Pinterest was turned off meanwhile: the
+ * board is unchecked, so that leg must not be sent even if Pinterest is on again.
  */
 export async function assertPinterestBoard(
   renders: PlatformRender[],
   connected: ConnectedMap,
+  route?: RoutedPublish | null,
+  hold?: () => void,
 ): Promise<void> {
   const pin = renders.find((r) => r.platform === "pinterest");
   const account = connected.pinterest;
@@ -334,7 +343,7 @@ export async function assertPinterestBoard(
    * a Pinterest problem and is not. Changing a route silently changes what an
    * id MEANS, and every consumer of that id has to be told.
    */
-  const routed = await routeTransportFor("pinterest");
+  const routed = route === undefined ? await routeTransportFor("pinterest") : route;
   const transport = routed?.transport;
   if (!transport?.listBoards) return;
   let boards;
@@ -345,6 +354,11 @@ export async function assertPinterestBoard(
       "[district-social] could not read Pinterest boards, publishing on defaults:",
       err instanceof Error ? err.message : err,
     );
+    return;
+  }
+  // Turned off while the boards were read: the leg is held, so its board refuses nothing.
+  if (route !== undefined && (await resolveRoute("pinterest")).kind === "no-route") {
+    hold?.();
     return;
   }
   return assertBoardAmong(boards, wanted, account.displayName);
@@ -758,6 +772,35 @@ function selectedMedia(r: PlatformRender, draft: Draft): MediaAsset[] {
   return r.mediaIndices.map((i) => draft.source.media[i]).filter((m): m is MediaAsset => Boolean(m));
 }
 
+/**
+ * The media of one leg that needs a public URL: what the render selects, without a document
+ * when the leg's direct route refuses it by its own `preflight`. Such a document never goes
+ * out, and a missing uploader for it must not stop the other legs.
+ *
+ * The leg's other media stays in: the leg goes out with it once the document is taken out,
+ * before its release time or on a Retry. The refusal itself is recorded later, per leg.
+ */
+function indicesToUpload(r: PlatformRender, routed: RoutedPublish | null | undefined, draft: Draft): number[] {
+  const others = r.mediaIndices.filter((i) => draft.source.media[i]?.type !== "document");
+  if (others.length === r.mediaIndices.length) return others;
+  if (routed?.stateEntry("pending").kind !== "direct") return r.mediaIndices;
+  try {
+    routed.transport.preflight?.(r, selectedMedia(r, draft));
+    return r.mediaIndices;
+  } catch {
+    return others;
+  }
+}
+
+/** The legs' captured routes, with null for each platform that has no route any more: off always wins. */
+async function withoutTurnedOff(
+  legs: PlatformRender[],
+  routes: Array<RoutedPublish | null>,
+): Promise<Array<RoutedPublish | null>> {
+  const current = await Promise.all(legs.map((r) => resolveRoute(r.platform)));
+  return routes.map((routed, i) => (current[i]!.kind === "no-route" ? null : routed));
+}
+
 /** The video half of a leg's preflight, shared by both publish paths (see publishLeg). */
 function assertLegVideo(r: PlatformRender, draft: Draft): void {
   if (unpublishableVideoIndices(r.platform, draft.source.media, r.mediaIndices).length > 0) {
@@ -809,6 +852,13 @@ async function publishLeg(
     // destination is known. No-ops when the asset already complies, and when no
     // re-encoder is wired (the CLI).
     const assets = await fitForTransport(selected, transport.channelRules());
+    // ⛔ OFF ALWAYS WINS, up to the send itself: another leg of this route may have been
+    // sending for a while, and the fitting above takes time too. Nothing below waits.
+    if ((await resolveRoute(r.platform)).kind === "no-route") {
+      // The seeded `pending` entry stays: it names the route this leg was meant to go by.
+      outcome.error = `${r.platform}: no transport route to publish through; left pending`;
+      return;
+    }
     // The last preflight refusals, immediately before the send: a missing
     // Pinterest board or a subreddit that will not take this post must fail
     // here, where nothing has gone out yet, rather than as a vendor error.
@@ -929,6 +979,26 @@ async function runPublish(
   // multi-attach selections on generated card sets; see media-pick.ts.
   normalizeCardMediaIndices(draft.source.media, sendable);
 
+  /**
+   * ⛔ THE ROUTE IS RESOLVED BEFORE THE `now` BRANCH, NOT INSIDE IT.
+   *
+   * Writing `directStateEntry(r.platform, "pending")` in the scheduled branch
+   * with no route lookup would stamp an aggregator-routed platform (which
+   * `connectedAccounts` counts as sendable) `reddit:pending`, direct-shaped.
+   * publish-due then releases a direct-shaped leg through
+   * `registeredTransportFor`, i.e. the direct Reddit transport, which is not
+   * the route the operator chose.
+   *
+   * And `!opts.now` is the SCHEDULED path: cadence and autopilot, which is most
+   * of the volume. So the leg has to be stamped with the route that will
+   * actually send it, whether it goes out now or in six hours.
+   *
+   * ⛔ AND ONCE, BEFORE THE UPLOAD. The operator can change a route while a file uploads. The
+   * files are chosen for a route, so the stamp and the send have to use that same one.
+   * Only a platform turned off meanwhile is taken out again, below.
+   */
+  const chosenRoutes = await Promise.all(sendable.map((r) => routeTransportFor(r.platform)));
+
   // Assets are independent of each other, so they upload a few at a time rather
   // than one after another: a serial loop makes a three-card draft pay three
   // full media store round trips end to end before the first vendor call.
@@ -941,17 +1011,37 @@ async function runPublish(
   // Only the union of what the sendable renders SELECT (after the card
   // normalization above): an unselected asset, or one only a skipped render
   // picked, is never published, so uploading it would put the operator's bytes
-  // on a public URL for nothing.
-  const selectedIndices = new Set(sendable.flatMap((r) => r.mediaIndices));
-  const toUpload = draft.source.media.filter((_m, i) => selectedIndices.has(i));
+  // on a public URL for nothing. The same holds for a document its route refuses, so
+  // indicesToUpload leaves that one out.
+  const uploads = sendable.map((r, i) => indicesToUpload(r, chosenRoutes[i], draft));
+  const selectedIndices = new Set(uploads.flat());
+  const toUpload = [...draft.source.media.entries()].filter(([i]) => selectedIndices.has(i));
+  // ⚠️ A failed upload aborts the publish only when a leg that can go out needs the asset. When
+  // only refused legs do (a document was left out above), it is recorded on those legs instead.
+  const uploadErrors: string[][] = sendable.map(() => []);
+  const upload = async ([index, asset]: [number, MediaAsset]): Promise<void> => {
+    try {
+      await ensureUploaded(asset);
+    } catch (err) {
+      const legs = sendable.flatMap((r, i) => (uploads[i]!.includes(index) ? [{ r, i }] : []));
+      if (legs.some(({ r, i }) => uploads[i]!.length === r.mediaIndices.length)) throw err;
+      for (const { r, i } of legs) uploadErrors[i]!.push(`${r.platform}: ${getErrorMessage(err)}`);
+    }
+  };
   for (let i = 0; i < toUpload.length; i += MEDIA_UPLOAD_CONCURRENCY) {
     const chunk = toUpload.slice(i, i + MEDIA_UPLOAD_CONCURRENCY);
-    await Promise.all(chunk.map((m) => ensureUploaded(m)));
+    await Promise.all(chunk.map(upload));
   }
 
-  // Per-destination config, read from the same vendor the publish is going to.
-  const redditRules = await resolveRedditRestrictions(sendable, connected);
-  await assertPinterestBoard(sendable, connected);
+  // Per-destination config, read from the same vendor the publish is going to: by the captured
+  // routes. A platform turned off during the upload is not asked, so its board cannot refuse
+  // the whole draft.
+  const checkedRoutes = await withoutTurnedOff(sendable, chosenRoutes);
+  const routeOf = (platform: Platform) => checkedRoutes[sendable.findIndex((r) => r.platform === platform)];
+  const redditRules = await resolveRedditRestrictions(sendable, connected, routeOf("reddit"));
+  await assertPinterestBoard(sendable, connected, routeOf("pinterest"), () => {
+    checkedRoutes[sendable.findIndex((r) => r.platform === "pinterest")] = null;
+  });
 
   // `at` is validated BEFORE anything is sent. Assigned to the draft only
   // afterwards and unchecked, a malformed value would create a real scheduled
@@ -969,21 +1059,10 @@ async function runPublish(
     throw new PublishPreflightError("publish needs --now or --at <ISO datetime>");
   }
 
-  /**
-   * ⛔ THE ROUTE IS RESOLVED BEFORE THE `now` BRANCH, NOT INSIDE IT.
-   *
-   * Writing `directStateEntry(r.platform, "pending")` in the scheduled branch
-   * with no route lookup would stamp an aggregator-routed platform (which
-   * `connectedAccounts` counts as sendable) `reddit:pending`, direct-shaped.
-   * publish-due then releases a direct-shaped leg through
-   * `registeredTransportFor`, i.e. the direct Reddit transport, which is not
-   * the route the operator chose.
-   *
-   * And `!opts.now` is the SCHEDULED path: cadence and autopilot, which is most
-   * of the volume. So the leg has to be stamped with the route that will
-   * actually send it, whether it goes out now or in six hours.
-   */
-  const routes = await Promise.all(sendable.map((r) => routeTransportFor(r.platform)));
+  // ⛔ OFF ALWAYS WINS. Asked once more before the legs are stamped: a platform with no route
+  // any more is held as pending. One that has another route now keeps the one chosen above.
+  // publishLeg asks again before each send, since the legs of one route wait for each other.
+  const routes = await withoutTurnedOff(sendable, checkedRoutes);
 
   /**
    * One slot per leg, POSITIONAL, seeded before anything is sent.
@@ -997,12 +1076,13 @@ async function runPublish(
    * which is what lets the legs run concurrently and still be reassembled in the
    * order the operator's renders were in.
    *
-   * A leg with NO route falls back to the platform namespace: nothing can stamp
-   * it, so publish-due reports it unroutable rather than sending it somewhere
-   * nobody chose.
+   * ⛔ A HELD LEG KEEPS THE ROUTE CHOSEN ABOVE IN ITS STAMP, so that it is never released
+   * through another one. The stamp does not say that the platform is off: whoever releases it
+   * asks resolveRoute first (see transportForEntry). A leg that had no route from the start
+   * falls back to the platform namespace, since there is nothing else to stamp it with.
    */
   const outcomes: LegOutcome[] = sendable.map((r, i) => ({
-    entry: routes[i] ? routes[i]!.stateEntry("pending") : directStateEntry(r.platform, "pending"),
+    entry: chosenRoutes[i] ? chosenRoutes[i]!.stateEntry("pending") : directStateEntry(r.platform, "pending"),
   }));
 
   if (opts.now) {
@@ -1068,6 +1148,10 @@ async function runPublish(
       }
     });
   }
+
+  outcomes.forEach((o, i) => {
+    if (uploadErrors[i]!.length) o.error = [o.error, ...uploadErrors[i]!].filter(Boolean).join(" | ");
+  });
 
   const entries = outcomes.map((o) => o.entry);
   // A platform skipUnconnected dropped is recorded, with the vendor's reason,
