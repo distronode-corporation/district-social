@@ -38,6 +38,7 @@ describe("trim property tests", () => {
   it("trimLeading after trimTrailing equals /^\\/+|\\/+$/g for any string", () => {
     fc.assert(
       fc.property(text, (s) => {
+        expect(trimLeading(s, "/")).toBe(s.replace(/^\/+/, ""));
         expect(trimLeading(trimTrailing(s, "/"), "/")).toBe(s.replace(/^\/+|\/+$/g, ""));
       }),
       RUNS,
