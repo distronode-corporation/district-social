@@ -47,6 +47,13 @@ dependency review, zizmor on the workflows, gitleaks on the history, and a licen
 over `package-lock.json` (`node .github/scripts/check-licenses.mjs --self-test`, then
 without the flag, runs it locally).
 
+Another workflow, REUSE, fails when a file does not state its copyright and licence. A new file
+needs an SPDX header, or an entry in `REUSE.toml` if it cannot hold a comment (JSON, Markdown
+and PNG files are already covered there). To add the header, run
+`reuse annotate --license Apache-2.0 --copyright "Distronode Corporation" --exclude-year <file>`.
+To run the check locally, use `pipx run reuse lint`, or `reuse lint` if you have
+[REUSE](https://reuse.software) installed.
+
 ## Style
 
 Code follows typescript-eslint's recommended type-checked rules on top of ESLint's
