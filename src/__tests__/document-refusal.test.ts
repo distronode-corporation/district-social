@@ -192,6 +192,23 @@ describe("publishing a draft whose LinkedIn version selects a document", () => {
     expect(result.sent.map((s) => s.platform)).toEqual(["twitter"]);
   });
 
+  it("sends the text to X when the image beside the document cannot be uploaded, and says so on LinkedIn", async () => {
+    const media = () => [local("price-list.pdf", "document", "application/pdf"), local("card.jpg", "image", "image/jpeg")];
+    const d = draft(media(), [["linkedin", [0, 1]], ["twitter", []]]);
+    const result = await publishDraft(d, { now: true });
+
+    expect(result.sent.map((s) => s.platform)).toEqual(["twitter"]);
+    expect(d.providerPostId).toBe("linkedin:failed,twitter:tweet-1");
+    expect(d.lastError).toMatch(/^linkedin: .*documents are not supported.* \| linkedin: no media uploader is wired, so card\.jpg /);
+
+    // X needs the image too, so without it nothing goes out.
+    xPublish.mockClear();
+    const both = draft(media(), [["linkedin", [0, 1]], ["twitter", [1]]]);
+    await expect(publishDraft(both, { now: true })).rejects.toThrow("no media uploader is wired");
+    expect(xPublish).not.toHaveBeenCalled();
+    expect(both.providerPostId).toBeUndefined();
+  });
+
   it("uploads the document when another network's route takes the post", async () => {
     setMediaUploader(uploader);
     const d = draft([local("price-list.pdf", "document", "application/pdf")], [["linkedin", [0]], ["reddit", [0]]]);

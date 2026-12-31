@@ -1013,11 +1013,24 @@ async function runPublish(
   // picked, is never published, so uploading it would put the operator's bytes
   // on a public URL for nothing. The same holds for a document its route refuses, so
   // indicesToUpload leaves that one out.
-  const selectedIndices = new Set(sendable.flatMap((r, i) => indicesToUpload(r, chosenRoutes[i], draft)));
-  const toUpload = draft.source.media.filter((_m, i) => selectedIndices.has(i));
+  const uploads = sendable.map((r, i) => indicesToUpload(r, chosenRoutes[i], draft));
+  const selectedIndices = new Set(uploads.flat());
+  const toUpload = [...draft.source.media.entries()].filter(([i]) => selectedIndices.has(i));
+  // ⚠️ A failed upload aborts the publish only when a leg that can go out needs the asset. When
+  // only refused legs do (a document was left out above), it is recorded on those legs instead.
+  const uploadErrors: string[][] = sendable.map(() => []);
+  const upload = async ([index, asset]: [number, MediaAsset]): Promise<void> => {
+    try {
+      await ensureUploaded(asset);
+    } catch (err) {
+      const legs = sendable.flatMap((r, i) => (uploads[i]!.includes(index) ? [{ r, i }] : []));
+      if (legs.some(({ r, i }) => uploads[i]!.length === r.mediaIndices.length)) throw err;
+      for (const { r, i } of legs) uploadErrors[i]!.push(`${r.platform}: ${getErrorMessage(err)}`);
+    }
+  };
   for (let i = 0; i < toUpload.length; i += MEDIA_UPLOAD_CONCURRENCY) {
     const chunk = toUpload.slice(i, i + MEDIA_UPLOAD_CONCURRENCY);
-    await Promise.all(chunk.map((m) => ensureUploaded(m)));
+    await Promise.all(chunk.map(upload));
   }
 
   // Per-destination config, read from the same vendor the publish is going to: by the captured
@@ -1134,6 +1147,10 @@ async function runPublish(
       }
     });
   }
+
+  outcomes.forEach((o, i) => {
+    if (uploadErrors[i]!.length) o.error = [o.error, ...uploadErrors[i]!].filter(Boolean).join(" | ");
+  });
 
   const entries = outcomes.map((o) => o.entry);
   // A platform skipUnconnected dropped is recorded, with the vendor's reason,
