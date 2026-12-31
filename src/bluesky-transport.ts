@@ -40,7 +40,7 @@ import type {
 } from "./transport.js";
 import { threadReplies, type MediaAsset } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
-import { fetchMediaBytes, requireMediaUrl } from "./media-fetch.js";
+import { assertNoDocument, fetchMediaBytes, requireMediaUrl } from "./media-fetch.js";
 import { measureLength } from "./length.js";
 import { fetchLinkCard } from "./link-card.js";
 
@@ -249,6 +249,7 @@ function threadStoppedWarning(index: number, total: number, reason: string): str
  */
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media } = input;
+  assertNoDocument("bluesky", media);
 
   assertNoVideo(media);
   assertTextBytes(render.content, "the post");

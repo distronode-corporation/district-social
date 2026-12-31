@@ -47,7 +47,7 @@ import type {
 } from "./transport.js";
 import type { PlatformRender } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
-import { fetchMediaBytes } from "./media-fetch.js";
+import { assertNoDocument, fetchMediaBytes } from "./media-fetch.js";
 import { isAiGeneratedAsset } from "./instagram-transport.js";
 import type { MediaAsset } from "./types.js";
 
@@ -238,6 +238,7 @@ function fitTagsBudget(tags: string[], maxChars: number): string[] {
  */
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media, destination } = input;
+  assertNoDocument("youtube", media);
 
   const video = media.find((m) => m.type === "video");
   if (!video) {

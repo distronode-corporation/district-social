@@ -44,6 +44,7 @@ import type {
 } from "./transport.js";
 import { threadReplies, type MediaAsset, type PlatformRender } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
+import { assertNoDocument } from "./media-fetch.js";
 import { trimLineEnds } from "./trim.js";
 
 /** `children` on a CAROUSEL container: 2-20 items, VERIFIED against Meta's Threads API changelog — see channelRules(). */
@@ -380,6 +381,7 @@ async function createAndPublishRoot(
  */
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media } = input;
+  assertNoDocument("threads", media);
   const video = collectVideo(media);
 
   // collectVideo has already refused a video mixed with anything else, so a

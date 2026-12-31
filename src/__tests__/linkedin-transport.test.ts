@@ -160,6 +160,17 @@ describe("linkedin transport", () => {
     });
   });
 
+  describe("publishNow: document refusal", () => {
+    it("creates no post and uploads nothing for a PDF, alone or beside an image", async () => {
+      const pdf = media({ type: "document", mimeType: "application/pdf", path: "/tmp/price-list.pdf" });
+      for (const assets of [[pdf], [media(), pdf]]) {
+        await expect(linkedinTransport.publishNow(input({ media: assets }))).rejects.toThrow(PublishPreflightError);
+      }
+      expect(initializeImageUploadMock).not.toHaveBeenCalled();
+      expect(createPostMock).not.toHaveBeenCalled();
+    });
+  });
+
   describe("publishNow: text-only", () => {
     it("posts the render's content with no media and returns the ref/url", async () => {
       createPostMock.mockResolvedValue({ ref: "urn:li:share:123" });

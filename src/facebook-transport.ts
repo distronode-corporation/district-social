@@ -48,7 +48,7 @@ import type {
 } from "./transport.js";
 import type { MediaAsset } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
-import { requireMediaUrl } from "./media-fetch.js";
+import { assertNoDocument, requireMediaUrl } from "./media-fetch.js";
 
 const MB = 1024 * 1024;
 
@@ -696,6 +696,7 @@ async function publishStory(asset: MediaAsset, creds: MetaCredentials): Promise<
 
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media } = input;
+  assertNoDocument("facebook", media);
   if (render.format === "story") {
     const asset = collectStoryMedia(media);
     const ref = await publishStory(asset, await metaCredentials());

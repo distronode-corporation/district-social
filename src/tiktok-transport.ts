@@ -32,6 +32,7 @@
  */
 
 import { getErrorMessage } from "./error-message.js";
+import { assertNoDocument } from "./media-fetch.js";
 import { isAiGeneratedAsset } from "./instagram-transport.js";
 import { PublishPreflightError } from "./publish.js";
 import {
@@ -188,6 +189,7 @@ async function awaitPostId(shareId: string): Promise<string | undefined> {
 
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media } = input;
+  assertNoDocument("tiktok", media);
 
   // QA keeps images off a TikTok render (SPECS.tiktok: requiresVideo, no mixed
   // media), so the render's one video is the post.

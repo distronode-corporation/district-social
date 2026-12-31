@@ -41,7 +41,7 @@ import type {
 } from "./transport.js";
 import type { MediaAsset } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
-import { fetchMediaBytes, requireMediaUrl } from "./media-fetch.js";
+import { assertNoDocument, fetchMediaBytes, requireMediaUrl } from "./media-fetch.js";
 
 /**
  * This client only implements the single-image `content.media` shape from the
@@ -150,6 +150,7 @@ function assertNoVideo(media: MediaAsset[]): void {
  */
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media } = input;
+  assertNoDocument("linkedin", media);
   assertNoVideo(media);
 
   const images = media.filter((m) => m.type === "image" || m.type === "gif");

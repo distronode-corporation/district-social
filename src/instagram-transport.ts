@@ -73,6 +73,7 @@ import type {
 } from "./transport.js";
 import type { MediaAsset, PlatformRender } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
+import { assertNoDocument } from "./media-fetch.js";
 
 const MB = 1024 * 1024;
 
@@ -649,6 +650,7 @@ async function createStoryContainer(
 
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media } = input;
+  assertNoDocument("instagram", media);
   assertNoGif(media);
   const story = render.format === "story";
   if (story) collectStoryMedia(media);

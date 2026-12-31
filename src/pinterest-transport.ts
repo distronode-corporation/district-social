@@ -51,7 +51,7 @@ import type {
 } from "./transport.js";
 import type { MediaAsset } from "./types.js";
 import { getErrorMessage } from "./error-message.js";
-import { fetchMediaBytes, requireMediaUrl } from "./media-fetch.js";
+import { assertNoDocument, fetchMediaBytes, requireMediaUrl } from "./media-fetch.js";
 
 const MB = 1024 * 1024;
 
@@ -205,6 +205,7 @@ export function combinedAltText(imageCount: number, media: MediaAsset[]): string
  */
 async function publishNow(input: DirectPublishInput): Promise<DirectPublishResult> {
   const { render, media, destination } = input;
+  assertNoDocument("pinterest", media);
 
   // `destination` first, `render.board` second. The render only ever carries a
   // board the operator picked EXPLICITLY on the draft; the host's default
