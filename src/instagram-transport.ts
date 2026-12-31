@@ -876,6 +876,7 @@ export const instagramTransport: DirectTransport = {
   platform: "instagram",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("instagram", media),
   publishNow,
   deletePost,
   postFacts,

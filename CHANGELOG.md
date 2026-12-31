@@ -22,8 +22,9 @@ in the version bump, before the tag.
 - **A PDF is no longer left out of a post without a word.** The direct routes cannot send documents.
   LinkedIn, Bluesky, X, Threads and Facebook published the text without the PDF and reported
   success, and these and Instagram, Pinterest, YouTube and TikTok left out one that was selected
-  beside an image or a video. All nine now refuse that post before anything is sent and name the
-  file. Reddit still publishes the text, with a warning.
+  beside an image or a video. All nine now refuse that post and name the file, before the PDF is
+  uploaded, and the other networks still go out. For a scheduled post the reason is in `lastError`
+  at once. Reddit still publishes the text, with a warning.
 
 ## [0.3.0] - 2026-12-26
 

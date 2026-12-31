@@ -469,6 +469,7 @@ export const xTransport: DirectTransport = {
   platform: "twitter",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("x", media),
   publishNow,
   deletePost,
   postFacts,

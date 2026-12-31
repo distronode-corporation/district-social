@@ -169,9 +169,11 @@ export function requireMediaUrl(platform: string, asset: MediaAsset): string {
 /**
  * Refuses a render that selects a document (a PDF). No direct transport can send one, and
  * each picks the media types it knows, so without this the post went out with a real id and
- * without the document. Called before any request, so nothing is left half published.
+ * without the document. Each one asks it twice: as its `preflight`, so that publish.ts knows
+ * before it uploads the media and when it schedules, and at the start of publishNow, for a
+ * caller that goes there directly.
  */
-export function assertNoDocument(platform: string, media: readonly MediaAsset[]): void {
+export function assertNoDocument(platform: string, media: readonly MediaAsset[] = []): void {
   const document = media.find((m) => m.type === "document");
   if (!document) return;
   throw new PublishPreflightError(

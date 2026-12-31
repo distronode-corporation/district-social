@@ -492,6 +492,7 @@ export const youtubeTransport: DirectTransport = {
   platform: "youtube",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("youtube", media),
   publishNow,
   deletePost,
   postFacts,

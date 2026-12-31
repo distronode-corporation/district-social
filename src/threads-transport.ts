@@ -578,6 +578,7 @@ export const threadsTransport: DirectTransport = {
   platform: "threads",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("threads", media),
   publishNow,
   deletePost,
   postFacts,

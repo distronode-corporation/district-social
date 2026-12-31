@@ -399,6 +399,7 @@ export const linkedinTransport: DirectTransport = {
   platform: "linkedin",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("linkedin", media),
   publishNow,
   deletePost,
   postFacts,

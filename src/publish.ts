@@ -758,6 +758,28 @@ function selectedMedia(r: PlatformRender, draft: Draft): MediaAsset[] {
   return r.mediaIndices.map((i) => draft.source.media[i]).filter((m): m is MediaAsset => Boolean(m));
 }
 
+/**
+ * The media of one leg that needs a public URL: what the render selects, without a document
+ * when the leg's direct route refuses it by its own `preflight`. Such a document never goes
+ * out, and a missing uploader for it must not stop the other legs.
+ *
+ * The leg's other media stays in: the leg goes out with it once the document is taken out,
+ * before its release time or on a Retry. The refusal itself is recorded later, per leg, with
+ * the route as it is then, which is why this answer is not kept.
+ */
+async function indicesToUpload(r: PlatformRender, draft: Draft): Promise<number[]> {
+  const others = r.mediaIndices.filter((i) => draft.source.media[i]?.type !== "document");
+  if (others.length === r.mediaIndices.length) return others;
+  const routed = await routeTransportFor(r.platform);
+  if (routed?.stateEntry("pending").kind !== "direct") return r.mediaIndices;
+  try {
+    routed.transport.preflight?.(r, selectedMedia(r, draft));
+    return r.mediaIndices;
+  } catch {
+    return others;
+  }
+}
+
 /** The video half of a leg's preflight, shared by both publish paths (see publishLeg). */
 function assertLegVideo(r: PlatformRender, draft: Draft): void {
   if (unpublishableVideoIndices(r.platform, draft.source.media, r.mediaIndices).length > 0) {
@@ -941,8 +963,9 @@ async function runPublish(
   // Only the union of what the sendable renders SELECT (after the card
   // normalization above): an unselected asset, or one only a skipped render
   // picked, is never published, so uploading it would put the operator's bytes
-  // on a public URL for nothing.
-  const selectedIndices = new Set(sendable.flatMap((r) => r.mediaIndices));
+  // on a public URL for nothing. The same holds for a document its route refuses, so
+  // indicesToUpload leaves that one out.
+  const selectedIndices = new Set((await Promise.all(sendable.map((r) => indicesToUpload(r, draft)))).flat());
   const toUpload = draft.source.media.filter((_m, i) => selectedIndices.has(i));
   for (let i = 0; i < toUpload.length; i += MEDIA_UPLOAD_CONCURRENCY) {
     const chunk = toUpload.slice(i, i + MEDIA_UPLOAD_CONCURRENCY);

@@ -647,9 +647,10 @@ export interface DirectTransport {
    * only the render can still ask about the rest. It may be the assets before the media
    * fitter ran, so refuse only what fitting cannot repair: an animated GIF, not a size or
    * a still image's format. Throws PublishPreflightError; returns nothing when the leg can go.
-   * publish.ts runs it with the other per-leg refusals: on the scheduled path,
-   * so the operator reads it at schedule time rather than when the release
-   * ring tries the leg, and in publishLeg before anything is dispatched.
+   * publish.ts asks a direct route before it uploads a leg's document, so an asset can be
+   * without its `url` here: do not refuse for that. It then runs it with the other per-leg
+   * refusals: on the scheduled path, so the operator reads it at schedule time rather than
+   * when the release ring tries the leg, and in publishLeg before anything is dispatched.
    */
   preflight?(render: PlatformRender, media?: readonly MediaAsset[]): void;
 }

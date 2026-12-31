@@ -460,6 +460,7 @@ export const blueskyTransport: DirectTransport = {
   platform: "bluesky",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("bluesky", media),
   publishNow,
   deletePost,
   postFacts,

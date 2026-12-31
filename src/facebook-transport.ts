@@ -1088,6 +1088,7 @@ export const facebookTransport: DirectTransport = {
   platform: "facebook",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("facebook", media),
   publishNow,
   deletePost,
   postFacts,

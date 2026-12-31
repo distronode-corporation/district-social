@@ -391,6 +391,7 @@ export const pinterestTransport: DirectTransport = {
   platform: "pinterest",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("pinterest", media),
   publishNow,
   deletePost,
   postFacts,

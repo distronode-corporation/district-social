@@ -301,6 +301,7 @@ export const tiktokTransport: DirectTransport = {
   platform: "tiktok",
   channelRules,
   connectStatus,
+  preflight: (_render, media) => assertNoDocument("tiktok", media),
   publishNow,
   deletePost,
   postFacts,
