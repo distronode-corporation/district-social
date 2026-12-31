@@ -88,8 +88,8 @@ per file, by the thresholds in `vitest.config.ts`. The rules that go with it:
   update is the exception: Dependabot opens it without the wait, once a fixed version
   exists, and a person reviews it like any other change.
 - **Overrides are for advisories.** `overrides.minimatch` holds eslint's and
-  typescript-eslint's `minimatch` at 11.0.25, the first release with every fix published so far. Drop it
-  once both depend on a patched range.
+  typescript-eslint's `minimatch` at 11.0.25, which `npm audit` accepts. 11.0.31 has one fix more and
+  takes its place once it is seven days old. Drop the override once both depend on a patched range.
 - **TypeScript follows typescript-eslint.** TypeScript is 6.0, the newest line in
   typescript-eslint's peer range; TypeScript 7 has no JavaScript API for it to load yet.
 - **Few, and permissive.** Prefer the standard library and the existing dependencies. Say in
